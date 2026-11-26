@@ -69,6 +69,21 @@ sealed interface AppScreen {
     /** Running a workout. */
     data class Run(val saved: SavedWorkout, val resumeAtMillis: Long = 0, /** A virtual trail's landscape, fixed. */ val land: String? = null) : AppScreen
 
+    /** A made-up bike to try the cyclist's screens and coach (cyclist support, 2026-11-26). */
+    data object BikeSimulator : AppScreen
+
+    /** The cycling workouts to pick from. */
+    data object Rides : AppScreen
+
+    /** Riding a cycling workout; [land] fixes the 3D landscape (a virtual ride), or null to pick at random. */
+    data class Ride(val program: com.ofit.protocol.RideProgram, val land: String? = null, val youtubeId: String? = null) : AppScreen
+
+    /** Virtual rides: pick a 3D landscape, length and effort. */
+    data object RideTrails : AppScreen
+
+    /** Video rides: a YouTube virtual cycling video behind the ride. */
+    data object RideVideos : AppScreen
+
     /** Virtual trails: a 3D landscape, a length and an effort, then go. */
     data class Trails(val key: String? = null) : AppScreen
 }

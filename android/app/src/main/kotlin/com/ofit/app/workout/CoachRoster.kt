@@ -24,6 +24,7 @@ data class SavedCoach(
         look.bottom?.let { put("bottom", it) }
         put("skin", look.skin)
         put("hair", look.hair)
+        look.bike?.let { put("bike", it) }
         voice?.let { put("voice", it) }
     }
 
@@ -38,6 +39,7 @@ data class SavedCoach(
                 bottom = if (o.has("bottom")) o.getInt("bottom") else null,
                 skin = o.optInt("skin", CoachLook.SKIN_TONES[2]),
                 hair = o.optInt("hair", CoachLook.HAIR_COLOURS[0]),
+                bike = if (o.has("bike")) o.getInt("bike") else null,
             ),
             voice = o.optString("voice").takeIf { it.isNotBlank() },
         )

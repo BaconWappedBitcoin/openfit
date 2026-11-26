@@ -18,11 +18,30 @@ Skies and light, all Poly Haven, CC0 1.0 (https://creativecommons.org/publicdoma
 - sky/desert.*: "Goegap" by Greg Zaal (https://polyhaven.com/a/goegap)
 The night sky, the sea, rain and snow are drawn in code.
 
-Ground, Poly Haven, CC0 1.0:
-- ground/forest_ground_04_*: "Forest Ground 04" by Rob Tuytel and Rico Cilliers (https://polyhaven.com/a/forest_ground_04)
-- ground/sand_*: "Aerial Sand" by Rob Tuytel (https://polyhaven.com/a/aerial_sand)
-
-The Poly Haven files were taken from Patch (patch.gg), which selected the 1K versions, added a JPEG
+Ground textures, ambientCG, CC0 1.0 (https://ambientcg.com, https://creativecommons.org/publicdomain/zero/1.0/), 1K colour and
+normal maps (2026-11-26):
+- ground/forest_floor_*: "Ground085" (https://ambientcg.com/a/Ground085)
+- ground/grass_*: "Grass004" (https://ambientcg.com/a/Grass004)
+- ground/leaf_litter_*: "ScatteredLeaves009" (https://ambientcg.com/a/ScatteredLeaves009)
+- ground/dry_heather_*: "Ground106" (https://ambientcg.com/a/Ground106)
+- ground/rock_*: "Rock030" (https://ambientcg.com/a/Rock030)
+- ground/sand_*: "Ground080" (https://ambientcg.com/a/Ground080)
+- ground/moss_*: "Ground037" (https://ambientcg.com/a/Ground037)
+The sky and light files above were taken from Patch (patch.gg), which selected the 1K versions, added a JPEG
 background and wrote the credit into each file.
+
+
+3D models, vinish.dev, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), simplified (fewer triangles, smaller textures) for
+the tablet; the models in assets/world/models and assets/coach/models are by vinish.dev (https://vinish.dev/free-3d-models/):
+- Trees and plants: oak, birch, pine, autumn maple, Italian cypress, acacia, saguaro cactus, dead tree, round bush, fern, flowering
+  shrub, wildflower patch, fan palm, snowy spruce, apple tree, tree stump, coconut palm, banana plant, bamboo clump, monstera,
+  fallen log (https://vinish.dev/free-3d-models/trees and /jungle)
+- Rocks: granite boulder, mossy boulders, rock pile, snowy rocks (https://vinish.dev/free-3d-models/rocks and /jungle)
+- Buildings and farm: stone cottage, beach house, barn, silo, round bale (https://vinish.dev/free-3d-models/houses and /farm)
+- Ground cover and flowers: grass tuft, tall grass, dry grass, clover patch, meadow patch, lavender, poppies, daisies, daffodils, sword fern,
+  bracken fern (https://vinish.dev/free-3d-models/grass-and-ground-cover, /flowers, /ferns-and-moss)
+- Bushes and hedges: boxwood ball, berry bush, red autumn bush, tall privet hedge, spreading juniper, hydrangea (https://vinish.dev/free-3d-models/bushes-and-hedges)
+- The cyclist's road bike (/bicycles) and vented bicycle helmet (/helmets)
+"Road Bike", "Bicycle Helmet" and the others, by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0; changed: simplified.
 
 Engine: three.js r160 (https://threejs.org), MIT licence, bundled in assets/three/ (licence: assets/three/LICENSE).

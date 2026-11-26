@@ -1550,271 +1550,24 @@ private val HudButtonHeight = 54.dp
 /**
  * Bottom Floating Action & Control Bar.
  */
+/**
+ * The sound panel, the same on the treadmill and bike screens (user 2026-11-26: "where are music/volume controls?"): your music app
+ * (play, pause, skip, open one, its volume) and the video's own sound, with the song playing beside the button.
+ */
 @Composable
-private fun HudBottomControls(
+internal fun SoundMenuButton(
+    volume: Int,
+    onVolume: (Int) -> Unit,
+    videoMutedForMusic: Boolean,
+    onMusicStarts: () -> Unit,
+    onVideoSoundInstead: () -> Unit,
+    hasVideoAudio: Boolean,
     runCoach: CoachChoice = CoachChoice.OFF,
-    /** The saved coaches to choose from, the chosen one, and choosing (null: no coach). */
-    coaches: List<SavedCoach> = emptyList(),
-    activeCoachId: String? = null,
-    onPickCoach: (SavedCoach?) -> Unit = {},
-    coachSpeaks: Boolean = true,
-    onCoachSpeaks: (Boolean) -> Unit = {},
-    coachCaptions: Boolean = true,
-    onCoachCaptions: (Boolean) -> Unit = {},
+    coachSpeaks: Boolean = false,
     coachVolume: Float = 1f,
     onCoachVolume: (Float) -> Unit = {},
-    /** How fast the coach moves against the speed it is given: 1 = as is (user request 2026-11-24). */
-    coachPace: Float = 1f,
-    onCoachPace: (Float) -> Unit = {},
-    /** How big the coach is drawn: 1 = as designed (user request 2026-11-24). */
-    coachSize: Float = 1f,
-    onCoachSize: (Float) -> Unit = {},
-    /** Open the coach designer over the workout. */
-    onDesignCoach: () -> Unit = {},
-    /** 3D scenery (null with a video): opens the landscape, time and weather choices over the run. */
-    onScenery: (() -> Unit)? = null,
-    snapshot: WorkoutEngineSnapshot,
-    state: TreadmillState,
-    preview: Boolean,
-    hasVideo: Boolean,
-    onStart: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onSkip: () -> Unit,
-    onAbandon: () -> Unit,
-    onSelectVideo: () -> Unit,
-    onTogglePreview: () -> Unit,
-    onEmergencyStop: () -> Unit,
-    onHide: () -> Unit = {},
-    onSwapSides: (() -> Unit)? = null,
-    coachOn: Boolean = false,
-    coachLevel: String = "Normal",
-    onCoachLevel: (String) -> Unit = {},
-    onCoachStart: ((Int) -> Unit)? = null,
-    onCoachStop: () -> Unit = {},
-    onSeek: (Long) -> Unit = {},
-    playbackRate: Float = 1f,
-    onPlaybackRate: (Float) -> Unit = {},
-    chosenRate: Float = playbackRate,
-    matchSpeed: Boolean = false,
-    onMatchSpeed: (Boolean) -> Unit = {},
-    /** Skip intro and outro: null when the workout has no suggested start or end. */
-    skipIntro: Boolean? = null,
-    onSkipIntro: (Boolean) -> Unit = {},
-    volume: Int = 100,
-    onVolume: (Int) -> Unit = {},
-    /** The video is muted because another app's music is playing; the volume setting is kept. */
-    videoMutedForMusic: Boolean = false,
-    onMusicStarts: () -> Unit = {},
-    /** Give the sound back to the video now, which pauses the music. */
-    onVideoSoundInstead: () -> Unit = {},
-    hasVideoAudio: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(HudColors.glassPanel)
-            .border(BorderStroke(1.dp, HudColors.glassBorder), RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Left side: hide the overlay (R9a), then video and preview.
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HudSquareButton(
-                icon = Icons.Filled.KeyboardArrowDown,
-                description = "Hide the controls. Tap the video to bring them back.",
-                enabled = true,
-                onClick = onHide,
-            )
-            if (onSwapSides != null && !preview) {
-                HudSquareButton(
-                    icon = Icons.Filled.SwapHoriz,
-                    description = "Swap speed and incline sides",
-                    enabled = true,
-                    onClick = onSwapSides,
-                )
-            }
-            // The virtual coach: off, or a woman or a man running with you over the video.
-            var coachMenu by remember { mutableStateOf(false) }
-            // While a coach slider is dragged the menu turns see-through, so the coach shows clearly.
-            var adjustingCoach by remember { mutableStateOf(false) }
-            Box {
-                HudSquareButton(
-                    icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                    description = if (runCoach == CoachChoice.OFF) "Run with a coach" else "Coach is on",
-                    enabled = true,
-                    onClick = { coachMenu = true },
-                )
-                if (runCoach != CoachChoice.OFF) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(10.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF4ADE80)),
-                    )
-                }
-                com.ofit.app.ui.theme.OfitDropdownMenu(
-                    expanded = coachMenu,
-                    onDismissRequest = { coachMenu = false; adjustingCoach = false },
-                    seeThrough = adjustingCoach,
-                ) {
-                    val others = Modifier.alpha(if (adjustingCoach) 0f else 1f)
-                    Column(others) {
-                    com.ofit.app.ui.theme.OfitMenuHeader("Run with a coach")
-                    // On/off switches (user request 2026-11-24).
-                    CoachSwitchRow("Coach voice", "changes coming up, encouragement and facts about the place, out loud", coachSpeaks, onCoachSpeaks)
-                    CoachSwitchRow("Captions", "what the coach says, written above the controls", coachCaptions, onCoachCaptions)
-                    }
-                    // The voice's own volume, always shown (user report 2026-11-24: it could not be
-                    // found); it plays over the video and music without turning them down.
-                    Column(Modifier.width(340.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(
-                            if (coachSpeaks) "Coach voice volume  ${(coachVolume * 100).toInt()} %" else "Coach voice volume (voice is off)",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text("the voice against the video and music", color = Color(0x99FFFFFF), fontSize = 12.sp)
-                        androidx.compose.material3.Slider(
-                            value = coachVolume,
-                            onValueChange = { onCoachVolume((Math.round(it * 20) / 20f).coerceIn(0f, CoachVoice.MAX_VOLUME)) },
-                            valueRange = 0f..CoachVoice.MAX_VOLUME,
-                            steps = 49,
-                            enabled = coachSpeaks,
-                        )
-                    }
-                    if (runCoach != CoachChoice.OFF) {
-                        // Pace: some videos are filmed faster or slower than they read, so the runner
-                        // can match the coach's stride to the picture. Kept for this workout.
-                        Column(Modifier.width(340.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(
-                                "Coach pace  ${"%.2f".format(java.util.Locale.ROOT, coachPace)}x",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text("match the coach's stride to the video", color = Color(0x99FFFFFF), fontSize = 12.sp)
-                            androidx.compose.material3.Slider(
-                                value = coachPace,
-                                onValueChange = { adjustingCoach = true; onCoachPace((Math.round(it * 20) / 20f).coerceIn(0.5f, 2f)) },
-                                onValueChangeFinished = { adjustingCoach = false },
-                                valueRange = 0.5f..2f,
-                                steps = 29,
-                            )
-                            Text(
-                                "Coach size  ${(coachSize * 100).toInt()} %",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            androidx.compose.material3.Slider(
-                                value = coachSize,
-                                onValueChange = { adjustingCoach = true; onCoachSize((Math.round(it * 20) / 20f).coerceIn(0.6f, 1.6f)) },
-                                onValueChangeFinished = { adjustingCoach = false },
-                                valueRange = 0.6f..1.6f,
-                                steps = 19,
-                            )
-                        }
-                    }
-                    Column(others) {
-                    com.ofit.app.ui.theme.OfitMenuItem(
-                        text = "Design your coach",
-                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                        detail = "make and save coaches: name, voice, outfit and looks",
-                        onClick = { coachMenu = false; onDesignCoach() },
-                    )
-                    com.ofit.app.ui.theme.OfitMenuDivider()
-                    // No coach, or one of the saved coaches (made in the coach designer).
-                    com.ofit.app.ui.theme.OfitMenuItem(
-                        text = "No coach" + if (runCoach == CoachChoice.OFF) "  ✓" else "",
-                        icon = Icons.Filled.Close,
-                        detail = "no coach on the video",
-                        onClick = { coachMenu = false; onPickCoach(null) },
-                    )
-                    coaches.forEach { c ->
-                        val chosen = runCoach != CoachChoice.OFF && c.id == activeCoachId
-                        com.ofit.app.ui.theme.OfitMenuItem(
-                            text = c.name + if (chosen) "  ✓" else "",
-                            icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                            detail = (if (c.male) "man" else "woman") + " · runs ahead at your speed and cheers you on",
-                            onClick = { coachMenu = false; onPickCoach(c) },
-                        )
-                    }
-                    }
-                }
-            }
-            if (onCoachStart != null && !preview) {
-                // Hold a heart-rate zone (spec 003): pick a zone, or turn it off.
-                var zoneMenu by remember { mutableStateOf(false) }
-                Box {
-                    HudSquareButton(
-                        icon = Icons.Filled.Favorite,
-                        description = if (coachOn) "Hold zone is on" else "Hold a heart-rate zone",
-                        enabled = snapshot.isRunning || coachOn,
-                        onClick = { zoneMenu = true },
-                    )
-                    com.ofit.app.ui.theme.OfitDropdownMenu(expanded = zoneMenu, onDismissRequest = { zoneMenu = false }) {
-                        com.ofit.app.ui.theme.OfitMenuHeader("How hard to push")
-                        com.ofit.app.ui.theme.OfitMenuSegments(listOf("Gentle", "Normal", "Strong"), coachLevel, onCoachLevel)
-                        com.ofit.app.ui.theme.OfitMenuDivider()
-                        com.ofit.app.ui.theme.OfitMenuHeader("Hold a heart-rate zone")
-                        listOf("Easy", "Fat burn", "Aerobic", "Threshold", "Max").forEachIndexed { i, name ->
-                            val zone = i + 1
-                            com.ofit.app.ui.theme.OfitMenuItem(
-                                text = "Zone $zone",
-                                detail = name,
-                                icon = Icons.Filled.Favorite,
-                                onClick = {
-                                    zoneMenu = false
-                                    onCoachStart(zone)
-                                },
-                            )
-                        }
-                        if (coachOn) {
-                            com.ofit.app.ui.theme.OfitMenuDivider()
-                            com.ofit.app.ui.theme.OfitMenuItem(
-                                text = "Turn off Hold zone",
-                                icon = Icons.Filled.Stop,
-                                destructive = true,
-                                onClick = {
-                                    zoneMenu = false
-                                    onCoachStop()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            // 3D workouts: change the scenery as you run (user 2026-11-25), to the right of the coach button.
-            if (onScenery != null) {
-                HudSquareButton(
-                    icon = Icons.Filled.Landscape,
-                    description = "Scenery: landscape, time of day and weather",
-                    enabled = true,
-                    onClick = onScenery,
-                )
-            }
-            // Videos are attached in the editor or from video search, not here (user request).
-
-            if (state.connectionState != ConnectionState.CONNECTED || preview) {
-                // Switching mode ends a running workout, so it is only offered before Start.
-                HudActionButton(
-                    icon = if (preview) Icons.Filled.Check else Icons.Filled.Visibility,
-                    label = "No treadmill",
-                    background = if (preview) Color(0x33F59E0B) else Color(0x22FFFFFF),
-                    tint = if (preview) HudColors.amber else Color.White,
-                    enabled = !snapshot.isActive,
-                    onClick = onTogglePreview,
-                )
-            }
-        }
-
-        // Right side: music, rewind, fast forward, playback speed and volume; then Emergency Stop.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         // Sound: music from other apps (play / pause / skip, volume) and the video's own sound, in one panel.
         val context = androidx.compose.ui.platform.LocalContext.current
         var musicOpen by remember { mutableStateOf(false) }
@@ -2032,6 +1785,315 @@ private fun HudBottomControls(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * The coach menu, the same on the treadmill and the bike screens (user 2026-11-26: "consistent experience across bike and run menus"):
+ * voice and caption switches, the voice's volume, pace and size, Design your coach, No coach and the saved coaches.
+ */
+@Composable
+internal fun CoachMenuButton(
+    runCoach: CoachChoice,
+    coaches: List<SavedCoach>,
+    activeCoachId: String?,
+    onPickCoach: (SavedCoach?) -> Unit,
+    coachSpeaks: Boolean,
+    onCoachSpeaks: (Boolean) -> Unit,
+    coachCaptions: Boolean,
+    onCoachCaptions: (Boolean) -> Unit,
+    coachVolume: Float,
+    onCoachVolume: (Float) -> Unit,
+    coachPace: Float,
+    onCoachPace: (Float) -> Unit,
+    coachSize: Float,
+    onCoachSize: (Float) -> Unit,
+    onDesignCoach: () -> Unit,
+    title: String = "Run with a coach",
+    rowDetail: String = "runs ahead at your speed and cheers you on",
+    paceDetail: String = "match the coach's stride to the video",
+    noCoachDetail: String = "no coach on the video",
+) {
+            // The virtual coach: off, or a woman or a man running with you over the video.
+            var coachMenu by remember { mutableStateOf(false) }
+            // While a coach slider is dragged the menu turns see-through, so the coach shows clearly.
+            var adjustingCoach by remember { mutableStateOf(false) }
+            Box {
+                HudSquareButton(
+                    icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                    description = if (runCoach == CoachChoice.OFF) title else "Coach is on",
+                    enabled = true,
+                    onClick = { coachMenu = true },
+                )
+                if (runCoach != CoachChoice.OFF) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFF4ADE80)),
+                    )
+                }
+                com.ofit.app.ui.theme.OfitDropdownMenu(
+                    expanded = coachMenu,
+                    onDismissRequest = { coachMenu = false; adjustingCoach = false },
+                    seeThrough = adjustingCoach,
+                ) {
+                    val others = Modifier.alpha(if (adjustingCoach) 0f else 1f)
+                    Column(others) {
+                    com.ofit.app.ui.theme.OfitMenuHeader(title)
+                    // On/off switches (user request 2026-11-24).
+                    CoachSwitchRow("Coach voice", "changes coming up, encouragement and facts about the place, out loud", coachSpeaks, onCoachSpeaks)
+                    CoachSwitchRow("Captions", "what the coach says, written above the controls", coachCaptions, onCoachCaptions)
+                    }
+                    // The voice's own volume, always shown (user report 2026-11-24: it could not be
+                    // found); it plays over the video and music without turning them down.
+                    Column(Modifier.width(340.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(
+                            if (coachSpeaks) "Coach voice volume  ${(coachVolume * 100).toInt()} %" else "Coach voice volume (voice is off)",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text("the voice against the video and music", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                        androidx.compose.material3.Slider(
+                            value = coachVolume,
+                            onValueChange = { onCoachVolume((Math.round(it * 20) / 20f).coerceIn(0f, CoachVoice.MAX_VOLUME)) },
+                            valueRange = 0f..CoachVoice.MAX_VOLUME,
+                            steps = 49,
+                            enabled = coachSpeaks,
+                        )
+                    }
+                    if (runCoach != CoachChoice.OFF) {
+                        // Pace: some videos are filmed faster or slower than they read, so the runner
+                        // can match the coach's stride to the picture. Kept for this workout.
+                        Column(Modifier.width(340.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(
+                                "Coach pace  ${"%.2f".format(java.util.Locale.ROOT, coachPace)}x",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(paceDetail, color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            androidx.compose.material3.Slider(
+                                value = coachPace,
+                                onValueChange = { adjustingCoach = true; onCoachPace((Math.round(it * 20) / 20f).coerceIn(0.5f, 2f)) },
+                                onValueChangeFinished = { adjustingCoach = false },
+                                valueRange = 0.5f..2f,
+                                steps = 29,
+                            )
+                            Text(
+                                "Coach size  ${(coachSize * 100).toInt()} %",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            androidx.compose.material3.Slider(
+                                value = coachSize,
+                                onValueChange = { adjustingCoach = true; onCoachSize((Math.round(it * 20) / 20f).coerceIn(0.6f, 1.6f)) },
+                                onValueChangeFinished = { adjustingCoach = false },
+                                valueRange = 0.6f..1.6f,
+                                steps = 19,
+                            )
+                        }
+                    }
+                    Column(others) {
+                    com.ofit.app.ui.theme.OfitMenuItem(
+                        text = "Design your coach",
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        detail = "make and save coaches: name, voice, outfit and looks",
+                        onClick = { coachMenu = false; onDesignCoach() },
+                    )
+                    com.ofit.app.ui.theme.OfitMenuDivider()
+                    // No coach, or one of the saved coaches (made in the coach designer).
+                    com.ofit.app.ui.theme.OfitMenuItem(
+                        text = "No coach" + if (runCoach == CoachChoice.OFF) "  ✓" else "",
+                        icon = Icons.Filled.Close,
+                        detail = noCoachDetail,
+                        onClick = { coachMenu = false; onPickCoach(null) },
+                    )
+                    coaches.forEach { c ->
+                        val chosen = runCoach != CoachChoice.OFF && c.id == activeCoachId
+                        com.ofit.app.ui.theme.OfitMenuItem(
+                            text = c.name + if (chosen) "  ✓" else "",
+                            icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                            detail = (if (c.male) "man" else "woman") + " · " + rowDetail,
+                            onClick = { coachMenu = false; onPickCoach(c) },
+                        )
+                    }
+                    }
+                }
+            }
+}
+
+
+@Composable
+private fun HudBottomControls(
+    runCoach: CoachChoice = CoachChoice.OFF,
+    /** The saved coaches to choose from, the chosen one, and choosing (null: no coach). */
+    coaches: List<SavedCoach> = emptyList(),
+    activeCoachId: String? = null,
+    onPickCoach: (SavedCoach?) -> Unit = {},
+    coachSpeaks: Boolean = true,
+    onCoachSpeaks: (Boolean) -> Unit = {},
+    coachCaptions: Boolean = true,
+    onCoachCaptions: (Boolean) -> Unit = {},
+    coachVolume: Float = 1f,
+    onCoachVolume: (Float) -> Unit = {},
+    /** How fast the coach moves against the speed it is given: 1 = as is (user request 2026-11-24). */
+    coachPace: Float = 1f,
+    onCoachPace: (Float) -> Unit = {},
+    /** How big the coach is drawn: 1 = as designed (user request 2026-11-24). */
+    coachSize: Float = 1f,
+    onCoachSize: (Float) -> Unit = {},
+    /** Open the coach designer over the workout. */
+    onDesignCoach: () -> Unit = {},
+    /** 3D scenery (null with a video): opens the landscape, time and weather choices over the run. */
+    onScenery: (() -> Unit)? = null,
+    snapshot: WorkoutEngineSnapshot,
+    state: TreadmillState,
+    preview: Boolean,
+    hasVideo: Boolean,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onSkip: () -> Unit,
+    onAbandon: () -> Unit,
+    onSelectVideo: () -> Unit,
+    onTogglePreview: () -> Unit,
+    onEmergencyStop: () -> Unit,
+    onHide: () -> Unit = {},
+    onSwapSides: (() -> Unit)? = null,
+    coachOn: Boolean = false,
+    coachLevel: String = "Normal",
+    onCoachLevel: (String) -> Unit = {},
+    onCoachStart: ((Int) -> Unit)? = null,
+    onCoachStop: () -> Unit = {},
+    onSeek: (Long) -> Unit = {},
+    playbackRate: Float = 1f,
+    onPlaybackRate: (Float) -> Unit = {},
+    chosenRate: Float = playbackRate,
+    matchSpeed: Boolean = false,
+    onMatchSpeed: (Boolean) -> Unit = {},
+    /** Skip intro and outro: null when the workout has no suggested start or end. */
+    skipIntro: Boolean? = null,
+    onSkipIntro: (Boolean) -> Unit = {},
+    volume: Int = 100,
+    onVolume: (Int) -> Unit = {},
+    /** The video is muted because another app's music is playing; the volume setting is kept. */
+    videoMutedForMusic: Boolean = false,
+    onMusicStarts: () -> Unit = {},
+    /** Give the sound back to the video now, which pauses the music. */
+    onVideoSoundInstead: () -> Unit = {},
+    hasVideoAudio: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(HudColors.glassPanel)
+            .border(BorderStroke(1.dp, HudColors.glassBorder), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Left side: hide the overlay (R9a), then video and preview.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HudSquareButton(
+                icon = Icons.Filled.KeyboardArrowDown,
+                description = "Hide the controls. Tap the video to bring them back.",
+                enabled = true,
+                onClick = onHide,
+            )
+            if (onSwapSides != null && !preview) {
+                HudSquareButton(
+                    icon = Icons.Filled.SwapHoriz,
+                    description = "Swap speed and incline sides",
+                    enabled = true,
+                    onClick = onSwapSides,
+                )
+            }
+            CoachMenuButton(
+                runCoach = runCoach, coaches = coaches, activeCoachId = activeCoachId, onPickCoach = onPickCoach,
+                coachSpeaks = coachSpeaks, onCoachSpeaks = onCoachSpeaks, coachCaptions = coachCaptions, onCoachCaptions = onCoachCaptions,
+                coachVolume = coachVolume, onCoachVolume = onCoachVolume, coachPace = coachPace, onCoachPace = onCoachPace,
+                coachSize = coachSize, onCoachSize = onCoachSize, onDesignCoach = onDesignCoach,
+            )
+            if (onCoachStart != null && !preview) {
+                // Hold a heart-rate zone (spec 003): pick a zone, or turn it off.
+                var zoneMenu by remember { mutableStateOf(false) }
+                Box {
+                    HudSquareButton(
+                        icon = Icons.Filled.Favorite,
+                        description = if (coachOn) "Hold zone is on" else "Hold a heart-rate zone",
+                        enabled = snapshot.isRunning || coachOn,
+                        onClick = { zoneMenu = true },
+                    )
+                    com.ofit.app.ui.theme.OfitDropdownMenu(expanded = zoneMenu, onDismissRequest = { zoneMenu = false }) {
+                        com.ofit.app.ui.theme.OfitMenuHeader("How hard to push")
+                        com.ofit.app.ui.theme.OfitMenuSegments(listOf("Gentle", "Normal", "Strong"), coachLevel, onCoachLevel)
+                        com.ofit.app.ui.theme.OfitMenuDivider()
+                        com.ofit.app.ui.theme.OfitMenuHeader("Hold a heart-rate zone")
+                        listOf("Easy", "Fat burn", "Aerobic", "Threshold", "Max").forEachIndexed { i, name ->
+                            val zone = i + 1
+                            com.ofit.app.ui.theme.OfitMenuItem(
+                                text = "Zone $zone",
+                                detail = name,
+                                icon = Icons.Filled.Favorite,
+                                onClick = {
+                                    zoneMenu = false
+                                    onCoachStart(zone)
+                                },
+                            )
+                        }
+                        if (coachOn) {
+                            com.ofit.app.ui.theme.OfitMenuDivider()
+                            com.ofit.app.ui.theme.OfitMenuItem(
+                                text = "Turn off Hold zone",
+                                icon = Icons.Filled.Stop,
+                                destructive = true,
+                                onClick = {
+                                    zoneMenu = false
+                                    onCoachStop()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            // 3D workouts: change the scenery as you run (user 2026-11-25), to the right of the coach button.
+            if (onScenery != null) {
+                HudSquareButton(
+                    icon = Icons.Filled.Landscape,
+                    description = "Scenery: landscape, time of day and weather",
+                    enabled = true,
+                    onClick = onScenery,
+                )
+            }
+            // Videos are attached in the editor or from video search, not here (user request).
+
+            if (state.connectionState != ConnectionState.CONNECTED || preview) {
+                // Switching mode ends a running workout, so it is only offered before Start.
+                HudActionButton(
+                    icon = if (preview) Icons.Filled.Check else Icons.Filled.Visibility,
+                    label = "No treadmill",
+                    background = if (preview) Color(0x33F59E0B) else Color(0x22FFFFFF),
+                    tint = if (preview) HudColors.amber else Color.White,
+                    enabled = !snapshot.isActive,
+                    onClick = onTogglePreview,
+                )
+            }
+        }
+
+        // Right side: music, rewind, fast forward, playback speed and volume; then Emergency Stop.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SoundMenuButton(
+            volume = volume, onVolume = onVolume, videoMutedForMusic = videoMutedForMusic, onMusicStarts = onMusicStarts,
+            onVideoSoundInstead = onVideoSoundInstead, hasVideoAudio = hasVideoAudio,
+            runCoach = runCoach, coachSpeaks = coachSpeaks, coachVolume = coachVolume, onCoachVolume = onCoachVolume,
+        )
         HudSquareButton(
             icon = Icons.Filled.FastRewind,
             description = "Back 30 seconds",
@@ -2148,7 +2210,7 @@ private fun HudBottomControls(
 
 /** A square button with an icon and a short word under it: easy to hit on a moving belt. */
 @Composable
-private fun HudActionButton(
+internal fun HudActionButton(
     icon: ImageVector,
     label: String,
     enabled: Boolean,
@@ -2182,11 +2244,11 @@ private fun HudActionButton(
 }
 
 /** The size of the bar's main square buttons (the user wants about 72 dp, square). */
-private val HudActionSize = 72.dp
+internal val HudActionSize = 72.dp
 
 /** A square glass button, the bottom bar's size, for an icon-only action. */
 @Composable
-private fun HudSquareButton(
+internal fun HudSquareButton(
     icon: ImageVector,
     description: String,
     enabled: Boolean,
@@ -2492,7 +2554,7 @@ fun CoachCaption(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CoachSwitchRow(label: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun CoachSwitchRow(label: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .width(340.dp)

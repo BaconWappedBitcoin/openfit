@@ -3,6 +3,7 @@
 // second; the coach walks, jogs or sprints to match, and stands when the workout is paused.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { prepareBike, addHelmet, Rider } from "./ride.js";
 
 const params = new URLSearchParams(location.search);
 const who = params.get("who") === "male" ? "male" : "female";
@@ -18,6 +19,15 @@ const colourParam = (name) => {
 const bottomColour = colourParam("bottom");
 const skinColour = colourParam("skin") || new THREE.Color(0xc68c6a);
 const hairParam = colourParam("hair") || new THREE.Color(0x2b2018);
+// Cyclist mode (?ride=1): the coach rides a road bike, posed from the cadence and speed (window.ofitRide);
+// bike and helmet colours come from ?bike= and ?helmet=. ?demo=1 pedals by itself, for previews.
+const RIDE = params.get("ride") === "1";
+const DEMO = params.get("demo") === "1";
+let rider = null;
+let rideWant = { cadence: DEMO ? 85 : 0, kph: DEMO ? 30 : 0, standing: false, riding: DEMO };
+window.ofitRide = function (cadence, kph, standing, riding) {
+  rideWant = { cadence: Number(cadence) || 0, kph: Number(kph) || 0, standing: !!standing, riding: !!riding };
+};
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -31,6 +41,10 @@ const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
 // here it runs straight ahead into the video, where the path goes.
 camera.position.set(-0.35, 1.6, -3.6);
 camera.lookAt(0.05, 0.95, 0.6);
+if (RIDE) { camera.position.set(-0.55, 1.5, -4.1); camera.lookAt(0.0, 0.8, 0.15); }
+if (RIDE && params.get("cam") === "head") { camera.position.set(-0.9, 1.55, -1.0); camera.lookAt(0, 1.38, 0.2); }
+if (RIDE && params.get("cam") === "left") { camera.position.set(-2.6, 0.7, 0.1); camera.lookAt(0, 0.65, 0.1); }
+if (RIDE && params.get("cam") === "side") { camera.position.set(2.6, 0.7, 0.1); camera.lookAt(0, 0.65, 0.1); } // for checking the pose
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
 // A rim light from ahead, so the figure stands out against any video.
@@ -56,6 +70,7 @@ const shadow = new THREE.Mesh(
 );
 shadow.rotation.x = -Math.PI / 2;
 shadow.position.y = 0.01;
+if (RIDE) shadow.scale.set(1.3, 2.0, 1);
 scene.add(shadow);
 
 function resize() {
@@ -440,6 +455,7 @@ function addPonytail(model, height) {
   tie.rotation.x = Math.PI / 2;
   // A tail that tapers to a point, in a few locks a little apart (a single smooth cone with a
   // ball on the end read as clay), each with a slight bend.
+  tie.visible = !RIDE; // under a helmet the tie only shows as an odd bar
   group.add(tie);
   const lock = (r, len, x, z, bend) => {
     const g = new THREE.CylinderGeometry(r, r * 0.08, len, 12, 8, true);
@@ -463,12 +479,15 @@ function addPonytail(model, height) {
   model.parent ? model.parent.add(group) : scene.add(group);
   group.updateMatrixWorld(true);
   head.attach(group);
+  ponytail = group;
 }
+let ponytail = null;
 let headBack = 0;
 
-
 const loader = new GLTFLoader();
-Promise.all([loader.loadAsync(who + ".gltf"), loader.loadAsync("anims.glb")]).then(([character, anims]) => {
+const loads = [loader.loadAsync(who + ".gltf"), loader.loadAsync("anims.glb")];
+if (RIDE) loads.push(loader.loadAsync("models/road-bike.glb"), loader.loadAsync("models/bicycle-helmet.glb"));
+Promise.all(loads).then(([character, anims, bikeGltf, helmetGltf]) => {
   const model = character.scene;
   model.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   // Whatever units the model came in, make it 1.8 m tall with its feet on the ground.
@@ -505,6 +524,16 @@ Promise.all([loader.loadAsync(who + ".gltf"), loader.loadAsync("anims.glb")]).th
   // The toes (ball bones, or the feet), to keep them on the ground while running.
   feet = ["ball_l", "ball_r"].map((n) => model.getObjectByName(n)).filter(Boolean);
   if (feet.length < 2) feet = ["foot_l", "foot_r"].map((n) => model.getObjectByName(n)).filter(Boolean);
+  if (RIDE) {
+    // The cyclist: a bike under her, a helmet on, posed each frame (no animation clips).
+    const bike = prepareBike(bikeGltf, colourParam("bike") || new THREE.Color(0xd32f2f));
+    scene.add(bike.root);
+    addHelmet(model, helmetGltf, colourParam("helmet") || suit);
+    window.__model = model; // for checking the helmet fit
+    rider = new Rider(model, bike);
+    console.log("cyclist ready: " + who);
+    return;
+  }
   mixer = new THREE.AnimationMixer(model);
   for (const clip of anims.animations) {
     // The root bone carries the travel and turn of the original capture: without it the coach runs
@@ -536,6 +565,16 @@ function keepFeetDown(dt) {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  if (rider) {
+    if (DEMO) rideWant.standing = Math.floor(performance.now() / 6000) % 3 === 2;
+    rider.update(dt, rideWant.cadence, rideWant.kph, rideWant.standing, rideWant.riding);
+    if (ponytail) { // the tail hangs down under gravity, whichever way the head is pitched, and swings a little with the pedal stroke
+      ponytail.parent.updateMatrixWorld(true);
+      const pq = ponytail.parent.getWorldQuaternion(new THREE.Quaternion());
+      const swing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.sin(rider.theta) * 0.08 * (rideWant.riding ? 1 : 0));
+      ponytail.quaternion.copy(pq.invert().premultiply(swing.invert ? swing : swing));
+    }
+  }
   if (mixer) {
     easeStride(dt);
     mixer.update(dt);

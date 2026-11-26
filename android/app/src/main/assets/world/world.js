@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get("seed") || 1);
@@ -30,24 +31,42 @@ const pick = (list) => list[Math.floor(rand() * list.length)];
 // (wicklight's palettes); trees: weighted kinds; count/near: how many and how far from the trail;
 // rocks; clumps: grass kinds and how many; extras: crops, hedges, sea, peaks.
 const BIOMES = {
-  forest: { ground: "forest_ground_04", tile: 3.15, path: 0xf2e6d6, verge: 0xa9c27a, field: 0x9cbb72, far: 0x6c7d58, sky: "forest", fog: 0x9fb0a8,
-    trees: ["oak", "oak", "bigOak", "birch", "maple", "pine", "spruce", "bush", "sapling"], count: 230, near: 5, rocks: 12, clumps: ["lush", "lush", "flower", "heather"], clumpN: 120, hills: 1 },
-  pine: { ground: "forest_ground_04", tile: 3.15, path: 0xe6d8c4, verge: 0xa3b47c, field: 0x8fa070, far: 0x55664c, sky: "forest", fog: 0x8f9f98,
-    trees: ["pine", "pine", "spruce", "spruce", "fir", "birch", "dead"], count: 240, near: 5, rocks: 18, clumps: ["dry", "heather", "lush"], clumpN: 100, hills: 1.6 },
+  // Trees and props named g_* are real models (assets/world/models, vinish.dev, CC BY 4.0); the others are drawn in code.
+  forest: { ground: "forest_floor", tile: 3.15, path: 0xf2e6d6, verge: 0xa9c27a, field: 0x9cbb72, far: 0x6c7d58, sky: "forest", fog: 0x9fb0a8,
+    trees: ["g_oak", "g_oak", "g_oak", "g_birch", "g_birch", "g_pine", "g_boxwood", "g_hydrangea", "g_sword", "g_stump", "g_berry"], count: 150, near: 5,
+    rocks: 14, rockKinds: ["g_granite", "g_mossy"], clumps: ["lush", "lush", "flower", "heather"], clumpN: 120, hills: 1 },
+  pine: { ground: "forest_floor", tile: 3.15, path: 0xe6d8c4, verge: 0xa3b47c, field: 0x8fa070, far: 0x55664c, sky: "forest", fog: 0x8f9f98,
+    trees: ["g_pine", "g_pine", "g_pine", "g_pine", "g_dead", "g_sword", "g_stump", "g_juniper"], count: 85, near: 5,
+    rocks: 18, rockKinds: ["g_granite", "g_mossy", "g_pile"], clumps: ["dry", "heather", "lush"], clumpN: 100, hills: 1.6 },
   mountains: { ground: "rock", tile: 6, path: 0xd8d2c8, verge: 0xb8bfa4, field: 0xa9ad9c, far: 0x8c9296, sky: "mountain", fog: 0xc8d2e0,
-    trees: ["spruce", "spruce", "fir", "dead", "bush"], count: 70, near: 9, rocks: 70, clumps: ["dry", "heather"], clumpN: 70, hills: 2.0, peaks: true, fogFar: 300 },
+    trees: ["g_spruce", "g_spruce", "g_spruce", "g_dead", "g_juniper"], count: 45, near: 9, rocks: 60, rockKinds: ["g_snowyrocks", "g_granite", "g_pile"],
+    clumps: ["dry", "heather"], clumpN: 70, hills: 2.0, peaks: true, fogFar: 300 },
   autumn: { ground: "leaf_litter", tile: 3, path: 0xf0dcc0, verge: 0xd8b67a, field: 0xd2ad74, far: 0x8a6a48, sky: "clear", fog: 0xc9b79c,
-    trees: ["birch", "birch", "maple", "maple", "oak", "bigOak", "bush"], count: 220, near: 5, rocks: 10, clumps: ["dry", "flower", "dry"], clumpN: 100, hills: 1.2, autumn: true },
+    trees: ["g_maple", "g_maple", "g_maple", "g_maple", "g_birch", "g_birch", "g_sword", "g_stump", "g_redbush"], count: 140, near: 5,
+    rocks: 10, rockKinds: ["g_granite", "g_mossy"], clumps: ["dry", "flower", "dry"], clumpN: 100, hills: 1.2, autumn: true },
   meadow: { ground: "grass", tile: 4, path: 0xe8dcc6, verge: 0x8aa462, field: 0x7f9c5a, far: 0x667a52, sky: "clear", fog: 0xb8c8d4,
-    trees: ["oak", "bigOak", "birch", "bush"], count: 45, near: 16, rocks: 6, clumps: ["lush", "flower", "flower", "lush"], clumpN: 190, hills: 0.8 },
+    trees: ["g_oak", "g_apple", "g_apple", "g_birch", "g_berry", "g_wildflower", "g_hydrangea"], count: 70, near: 14,
+    rocks: 6, rockKinds: ["g_granite"], clumps: ["lush", "flower", "flower", "lush"], clumpN: 190, hills: 0.8 },
   fields: { ground: "grass", tile: 4, path: 0xe0d0b2, verge: 0x88a060, field: 0x7c9658, far: 0x74805a, sky: "clear", fog: 0xc2ccd4,
-    trees: ["oak", "bigOak", "poplar", "poplar"], count: 30, near: 22, rocks: 0, clumps: ["lush", "flower"], clumpN: 90, hills: 0.5, crops: true, hedges: true },
-  moor: { ground: "dry_heather", tile: 3, path: 0xd8c8b0, verge: 0xc0a8a0, field: 0xb89c94, far: 0x6a5a62, sky: "clear", fog: 0xa8a4a8,
-    trees: ["pine", "dead", "bush"], count: 35, near: 14, rocks: 40, clumps: ["heather", "heather", "dry"], clumpN: 170, hills: 1.6 },
+    trees: ["g_oak", "g_apple", "g_cypress", "g_cypress", "g_bale", "g_bale", "g_bale", "g_barn", "g_silo"], count: 40, near: 16, rocks: 0, clumps: ["lush", "flower"], clumpN: 90,
+    hills: 0.5, crops: true, hedges: true },
+  moor: { ground: "moss", tile: 3, path: 0xd8c8b0, verge: 0xc0a8a0, field: 0xb89c94, far: 0x6a5a62, sky: "clear", fog: 0xa8a4a8,
+    trees: ["g_pine", "g_dead", "g_dead", "g_juniper"], count: 36, near: 12, rocks: 40, rockKinds: ["g_granite", "g_mossy"],
+    clumps: ["heather", "heather", "heather", "dry"], clumpN: 230, hills: 1.6 },
   desert: { ground: "sand", tile: 15, path: 0xf2e2c8, verge: 0xeed8b8, field: 0xf0d6ae, far: 0xd8b48a, sky: "desert", fog: 0xe6d4bc,
-    trees: ["cactus", "cactus", "cactus", "dead", "shrub"], count: 90, near: 6, rocks: 45, clumps: ["dry"], clumpN: 60, hills: 1.4, fogFar: 300 },
+    trees: ["g_saguaro", "g_saguaro", "g_saguaro", "g_acacia", "g_dead", "g_berry"], count: 70, near: 6, rocks: 45, rockKinds: ["g_granite", "g_pile"],
+    clumps: ["dry"], clumpN: 60, hills: 1.4, fogFar: 300 },
   coast: { ground: "sand", tile: 15, path: 0xf6ead6, verge: 0xe8dcc0, field: 0xd8d0a8, far: 0xbfb68e, sky: "beach", fog: 0xc8d8e4,
-    trees: ["pine", "bush", "shrub", "bush"], count: 60, near: 7, rocks: 30, clumps: ["dry", "lush"], clumpN: 80, hills: 0.7, sea: true, fogFar: 300 },
+    trees: ["g_pine", "g_palm", "g_palm", "g_juniper", "g_berry"], count: 50, near: 7, rocks: 30, rockKinds: ["g_granite", "g_mossy"],
+    clumps: ["dry", "lush"], clumpN: 80, hills: 0.7, sea: true, fogFar: 300 },
+  // Tuscany (new 2026-11-26): rolling golden hills, cypresses in rows, farmhouses, olive-like apples.
+  tuscany: { ground: "grass", tile: 4, path: 0xefe0c4, verge: 0xc4b070, field: 0xcfb878, far: 0x9a8a5a, sky: "clear", fog: 0xd4ccb4,
+    trees: ["g_cypress", "g_cypress", "g_cypress", "g_cypress", "g_oak", "g_apple", "g_berry", "g_wildflower"], count: 90, near: 10,
+    rocks: 6, rockKinds: ["g_granite"], clumps: ["dry", "flower", "dry"], clumpN: 140, hills: 1.3 },
+  // Tropics (new 2026-11-26): palms, banana plants and bamboo over mossy boulders.
+  tropics: { ground: "moss", tile: 3.15, path: 0xe8d8b8, verge: 0x7fb050, field: 0x5f9a3c, far: 0x3d6a3a, sky: "forest", fog: 0xa4c0b0,
+    trees: ["g_coconut", "g_coconut", "g_coconut", "g_banana", "g_banana", "g_bamboo", "g_monstera", "g_sword", "g_palm", "g_log"], count: 110, near: 5,
+    rocks: 16, rockKinds: ["g_mossy"], clumps: ["lush", "lush", "flower"], clumpN: 150, hills: 0.9 },
 };
 // The old town: a paved street between terraces, built in code below (townRows).
 BIOMES.town = { ground: "rock", tile: 3, path: 0xcfc6b8, verge: 0xb4ada2, field: 0xaaa398, far: 0x8c8882, sky: "clear", fog: 0xbcc4cc,
@@ -76,12 +95,13 @@ document.body.appendChild(renderer.domElement);
 // Light by time of day (wicklight's sun, dusk and moon colours).
 const LOOK = {
   morning: { exposure: 0.95, sun: 0xffe0b8, sunI: 1.15, sunPos: [38, 20, -85] },
-  day: { exposure: 1.05, sun: 0xfff2cc, sunI: 1.25, sunPos: [-40, 75, -35] },
+  day: { exposure: 1.05, sun: 0xfff2cc, sunI: 1.25, sunPos: [-50, 38, -80] }, // low enough to be in view (user 2026-11-26: "Where are the sun and moon?")
   sunset: { exposure: 0.85, sun: 0xff9e59, sunI: 1.3, sunPos: [-35, 14, -90] },
-  night: { exposure: 0.55, sun: 0x738cd9, sunI: 0.3, sunPos: [30, 60, -40] },
-}[TIME] || { exposure: 1.05, sun: 0xfff2cc, sunI: 1.25, sunPos: [-40, 75, -35] };
+  night: { exposure: 0.55, sun: 0x738cd9, sunI: 0.3, sunPos: [-50, 26, -80] },
+}[TIME] || { exposure: 1.05, sun: 0xfff2cc, sunI: 1.25, sunPos: [-50, 38, -80] };
 renderer.toneMappingExposure = LOOK.exposure;
 const sunDir = new THREE.Vector3(...LOOK.sunPos).normalize();
+let moonGlowPos = null;
 
 // Depth haze: from ~12 m to ~115 m in a forest, further in open country; colour per biome.
 const fogColour = new THREE.Color(
@@ -185,10 +205,11 @@ function buildNightSky() {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pts, 3));
   scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.6, sizeAttenuation: false, fog: false, toneMapped: false })));
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xf4f1e3, fog: false, toneMapped: false }));
-  moon.position.set(200, 360, -620);
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(24, 40), new THREE.MeshBasicMaterial({ color: 0xf4f1e3, fog: false, toneMapped: false, side: THREE.DoubleSide }));
+  moon.position.copy(sunDir).multiplyScalar(700); // where the moonlight comes from, low enough to see
   moon.lookAt(0, 0, 0);
   scene.add(moon);
+  moonGlowPos = moon.position.clone();
 }
 
 scene.add(new THREE.HemisphereLight(night ? 0x5a6a90 : 0xdcecff, night ? 0x0d1018 : 0x4a5a32, night ? 0.5 : grey ? 0.8 : 0.68));
@@ -313,11 +334,30 @@ function sway(material, strength, height) {
   return material;
 }
 
+// The road bends (user 2026-11-26: "I'd like turns in both run and bike modes"): a sway of tens of metres, so the road leans up to about 35
+// degrees off straight and the view turns to follow it. How bendy depends on the landscape; the old town's streets are nearly straight.
+const TURN = { town: 0.1, fields: 0.55, meadow: 0.8, desert: 0.85, coast: 0.8, mountains: 1.0, tuscany: 1.0, tropics: 0.9 }[LAND] ?? 1.0;
+const WA1 = 38 * TURN, WK1 = 0.0105, WA2 = 12 * TURN, WK2 = 0.027, WP1 = seed, WP2 = seed * 1.7;
+const windPath = (wz) => WA1 * Math.sin(wz * WK1 + WP1) + WA2 * Math.sin(wz * WK2 + WP2);
+const windSlope = (wz) => WA1 * WK1 * Math.cos(wz * WK1 + WP1) + WA2 * WK2 * Math.cos(wz * WK2 + WP2);
+const roadHeading = (wz) => Math.atan(windSlope(wz)); // radians off straight ahead, towards +x
 // ---- the ground: a wide strip that travels with the runner ----
-const WIDTH = 240, LENGTH = 340, SEG_X = 80, SEG_Z = 116;
+const WIDTH = 900, LENGTH = 340, SEG_X = 100, SEG_Z = 116; // wide, so the ground still fills the view when the road turns
 const groundGeo = new THREE.PlaneGeometry(WIDTH, LENGTH, SEG_X, SEG_Z);
 groundGeo.rotateX(-Math.PI / 2);
 groundGeo.translate(0, 0, -LENGTH / 2 + 20);
+// Fine columns near the road, coarse far out (user 2026-11-26: "the street in the distance isn't aligned to the street in the
+// foreground"): with even 3 m columns the 3 m road was drawn one vertex wide and its bends stepped; now the columns are about 0.7 m
+// wide at the road's edge and widen with distance from it. The texture keeps its world scale.
+{
+  const p = groundGeo.attributes.position, uv = groundGeo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const t = 2 * (i % (SEG_X + 1)) / SEG_X - 1;
+    const x = Math.sign(t) * t * t * (WIDTH / 2);
+    p.setX(i, x);
+    uv.setX(i, (x + WIDTH / 2) / WIDTH);
+  }
+}
 const colors = new Float32Array(groundGeo.attributes.position.count * 3);
 groundGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 // Per vertex: how far the ground's tint replaces the texture's own colour (0 multiply, 1 use only
@@ -342,17 +382,44 @@ const groundMat = new THREE.MeshStandardMaterial({
   normalScale: new THREE.Vector2(0.55, 0.55), roughness: wet ? 0.5 : 0.9, metalness: 0,
   envMapIntensity: 0.55, // the sky light washed grass out to neon
 });
+// The road and its verge are drawn per pixel (user 2026-11-26: "edge of the road gets splotchy and shifts"): as vertex colours the edge
+// was blended across whole triangles and crawled as the road wound past the vertices. The shader works out each pixel's distance
+// from the road's centre line, so the edge is crisp and steady; the vertex colours carry only the field.
+const groundU = { uWindA: { value: new THREE.Vector4() }, uWindP: { value: new THREE.Vector2() }, uSW: { value: 0 }, uTravelled: { value: 0 }, uWindNow: { value: 0 }, uSeed: { value: seed }, uPathC: { value: null }, uVergeC: { value: null }, uFarC: { value: null }, uPathW: { value: 1.6 } };
 groundMat.onBeforeCompile = (shader) => {
-  shader.vertexShader = "attribute vec3 gInfo;\nvarying vec3 vGInfo;\n" +
-    shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGInfo = gInfo;");
-  shader.fragmentShader = "varying vec3 vGInfo;\n" + shader.fragmentShader.replace("#include <map_fragment>", `
+  Object.assign(shader.uniforms, groundU);
+  shader.vertexShader = "attribute vec3 gInfo;\nvarying vec3 vGInfo;\nvarying vec2 vXZ;\n" +
+    shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGInfo = gInfo; vXZ = vec2(position.x, position.z);");
+  shader.fragmentShader = `varying vec3 vGInfo; varying vec2 vXZ;
+    uniform float uSW, uTravelled, uWindNow, uSeed, uPathW; uniform vec3 uPathC, uVergeC, uFarC;
+    uniform vec4 uWindA; uniform vec2 uWindP;
+    float windPathG(float wz) { return uWindA.x * sin(wz * uWindA.y + uWindP.x) + uWindA.z * sin(wz * uWindA.w + uWindP.y); }
+    ` + shader.fragmentShader.replace("#include <map_fragment>", `
+    float gWz = uTravelled - vXZ.y;
+    float gAx = abs(vXZ.x - (windPathG(gWz) - uWindNow));
+    float gPath = 1.0 - smoothstep(uPathW - 0.1, uPathW + 0.1, gAx);
+    float gVerge = 1.0 - smoothstep(uPathW + 1.3, uPathW + 1.5, gAx);
+    float gFar = clamp((length(vXZ) - 45.0) / 75.0, 0.0, 1.0);
+    float gRoad = max(gPath, 0.5 * gVerge);
+    // The town's pavement: paved slabs with joints between the kerb (4.1 m) and the building fronts (8.8 m), a pale kerb edge.
+    float gWalk = uSW * smoothstep(4.0, 4.1, gAx) * (1.0 - smoothstep(8.7, 8.85, gAx));
+    float gKerb = uSW * (smoothstep(4.0, 4.05, gAx) - smoothstep(4.22, 4.28, gAx));
+    gRoad = max(gRoad, gWalk);
     #ifdef USE_MAP
       vec4 sampledDiffuseColor = texture2D( map, vMapUv );
       float lum = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-      sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(lum * 1.35), vGInfo.x);
+      sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(lum * 1.35), max(vGInfo.x, gRoad));
       sampledDiffuseColor.rgb *= mix(1.0, 0.7 + 0.3 * sin(vGInfo.y * 5.0), vGInfo.z);
       diffuseColor *= sampledDiffuseColor;
-    #endif`);
+    #endif`).replace("#include <color_fragment>", `
+    vec3 gTint = mix(vColor, mix(uVergeC, uFarC, gFar), gVerge);
+    gTint = mix(gTint, mix(uPathC, uFarC, gFar), gPath);
+    float gEdge = 0.5 - max(abs(fract(gAx / 1.4) - 0.5), abs(fract(gWz / 1.4) - 0.5));
+    float gJoint = 1.0 - smoothstep(0.0, 0.035, gEdge);
+    vec3 gSlab = vec3(1.55, 1.52, 1.44) * (1.0 - 0.2 * gJoint) * (0.94 + 0.06 * sin(floor(gAx / 1.4) * 7.0 + floor(gWz / 1.4) * 13.0));
+    gTint = mix(gTint, gSlab, gWalk);
+    gTint = mix(gTint, vec3(1.9, 1.88, 1.8), gKerb);
+    diffuseColor.rgb *= gTint;`);
 };
 const ground = new THREE.Mesh(groundGeo, groundMat);
 scene.add(ground);
@@ -366,6 +433,7 @@ const cPath = snowy ? new THREE.Color(0xe8ebef) : col(B.path);
 const cVerge = snowy ? new THREE.Color(0xf4f6f9) : col(B.verge);
 const cField = snowy ? new THREE.Color(0xfafbfd) : col(B.field);
 const cFar = snowy ? new THREE.Color(0xe6eaef) : col(B.far).lerp(fogColour, 0.15);
+groundU.uSW.value = B.town ? 1 : 0; groundU.uWindA.value.set(WA1, WK1, WA2, WK2); groundU.uWindP.value.set(WP1, WP2); groundU.uPathC.value = cPath; groundU.uVergeC.value = cVerge; groundU.uFarC.value = cFar;
 const tmp = new THREE.Color();
 const cropGold = col(0xd8b860), cropGreen = col(0x8fae58);
 
@@ -381,17 +449,79 @@ function hills(x, wz) {
   if (B.sea && x > 9) h = Math.max(-2.6, -(x - 9) * 0.22) + Math.min(0, h) * 0.2;
   return h;
 }
-const windPath = (wz) => 4.0 * Math.sin(wz * 0.012 + seed) + 1.5 * Math.sin(wz * 0.031);
+// Where a thing at distance wz along the road and x metres to its right stands in the view, and the turn to give it so it follows the road.
+const RP = { X: 0, Y: 0, Z: 0, h: 0 };
+function roadPos(wz, x) {
+  const h = roadHeading(wz);
+  RP.X = windPath(wz) - windPath(travelled) + x * Math.cos(h);
+  RP.Z = -(wz - travelled) + x * Math.sin(h);
+  RP.h = h;
+  // The ground under the thing's real spot: its sideways offset also moves it along the road, which on a slope changes the height.
+  const slope = elevTable ? (elevAt(wz + 1) - elevAt(wz)) * HILL_GAIN : grade;
+  RP.Y = terrainY(x, wz) - x * Math.sin(h) * slope;
+  return RP;
+}
 
 // ---- state from the app ----
 let targetSpeed = 0, speed = 0;
 let targetGrade = 0, grade = 0;
 let running = false;
 let travelled = 0;
-let bob = 0;
+
+// ---- the road's real hills (user 2026-11-26) ----
+// With ?prof=start,grade;start,grade;... (the workout's incline plan: metres from the start, percent) the
+// road really climbs and falls ahead of you where the workout will ask for it, so a hill is seen coming and
+// then climbed. Grades blend over 30 m. Without it (videos, manual) the whole view tilts with the current
+// incline, as before.
+const PROF = (params.get("prof") || "").split(";").filter(Boolean).map((x) => x.split(",").map(Number)).filter((p) => p.length === 2 && p.every(Number.isFinite)).map((p) => [p[0] - START, p[1]]); // a reload mid-run starts where the runner is
+const ELEV_STEP = 2;
+let elevTable = null, elevEndGrade = 0, elevNow = 0;
+function profGrade(d) { // percent at distance d
+  let i = -1;
+  for (let k = 0; k < PROF.length; k++) { if (PROF[k][0] <= d) i = k; else break; }
+  if (i < 0) return PROF.length ? PROF[0][1] : 0;
+  const prev = i > 0 ? PROF[i - 1][1] : PROF[0][1];
+  const t = Math.min(1, Math.max(0, (d - PROF[i][0]) / 30));
+  return prev + (PROF[i][1] - prev) * t * t * (3 - 2 * t);
+}
+if (PROF.length) {
+  const end = PROF[PROF.length - 1][0] + 1500;
+  elevTable = new Float32Array(Math.ceil(end / ELEV_STEP) + 2);
+  for (let k = 1; k < elevTable.length; k++) elevTable[k] = elevTable[k - 1] + profGrade((k - 0.5) * ELEV_STEP) / 100 * ELEV_STEP;
+  elevEndGrade = PROF[PROF.length - 1][1] / 100;
+}
+function elevAt(d) {
+  if (d <= 0) return d * (profGrade(0) / 100);
+  const f = d / ELEV_STEP, k = Math.floor(f);
+  if (k >= elevTable.length - 1) return elevTable[elevTable.length - 1] + (d - (elevTable.length - 1) * ELEV_STEP) * elevEndGrade;
+  return elevTable[k] + (elevTable[k + 1] - elevTable[k]) * (f - k);
+}
+/** Metres the road at distance wz is above (or below) the road under the runner. */
+// The rise is exaggerated (user 2026-11-26: "I want hills on the course itself"): a 5 % climb read as a gentle slope from a
+// rider's eye, so the road climbs HILL_GAIN times its real grade, as a film would show it.
+const HILL_GAIN = 2.6;
+const rise = (wz) => (elevTable ? (elevAt(wz) - elevNow) * HILL_GAIN : (wz - travelled) * grade);
+// Level ground under buildings (user 2026-11-26): the terrain round each building is flattened to the height at its
+// centre, over r0 metres, easing back to the hills by r1. Every height in the scene goes through terrainY.
+const pads = [];
+// The old town's pavements stand 14 cm above the street, from the kerb at 4.1 m out to the building fronts.
+const sidewalkLift = (x) => { if (!B.town) return 0; const a = Math.abs(x); return 0.14 * Math.min(1, Math.max(0, (a - 4.0) / 0.25)); };
+function terrainY(x, wz) {
+  let y = rise(wz) + hills(x, wz) + sidewalkLift(x);
+  for (const pad of pads) {
+    const dx = x - pad.p.x, dz = wz - pad.p.wz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= pad.r1 * pad.r1) continue;
+    const t = Math.min(1, Math.max(0, (Math.sqrt(d2) - pad.r0) / (pad.r1 - pad.r0)));
+    y += (pad.y - y) * (1 - t * t * (3 - 2 * t));
+  }
+  return y;
+}
+function refreshPads() { for (const pad of pads) pad.y = rise(pad.p.wz) + hills(pad.p.x, pad.p.wz); }
+let bob = 0, camYaw = 0;
 window.ofitWorld = function (kph, inclinePercent, run) {
   targetSpeed = Math.max(0, Number(kph) || 0) / 3.6;
-  targetGrade = Math.max(-0.15, Math.min(0.4, (Number(inclinePercent) || 0) / 100));
+  if (!elevTable) targetGrade = Math.max(-0.15, Math.min(0.4, (Number(inclinePercent) || 0) / 100));
   running = !!run;
 };
 
@@ -403,11 +533,10 @@ function updateGround() {
     const ahead = -z;
     const wz = wzNow + ahead;
     const dx = x - (windPath(wz) - windPath(wzNow));
-    pos.setY(i, ahead * grade + hills(dx, wz));
+    pos.setY(i, terrainY(dx, wz));
     const ax = Math.abs(dx);
-    let c = ax < PATH ? cPath : ax < PATH + 1.4 ? cVerge : cField;
-    tmp.copy(c);
-    if (ax >= PATH) tmp.multiplyScalar(0.82 + 0.3 * macro(x, wz)); // big colour patches
+    // Vertex colours are the field only; the road and verge are drawn per pixel in the shader.
+    tmp.copy(cField).multiplyScalar(0.82 + 0.3 * macro(x, wz)); // big colour patches
     // Far ground reads as grass, not grey mist (wicklight: blend to a far colour 45-120 m).
     const d = Math.hypot(x, ahead);
     tmp.lerp(cFar, Math.min(1, Math.max(0, (d - 45) / 75)));
@@ -419,7 +548,7 @@ function updateGround() {
     if (B.sea && dx > 14) tmp.lerp(new THREE.Color(0xc8b994), Math.min(1, (dx - 14) / 6)); // wet sand by the water
     colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
     const crop = B.crops && ax > 5.2 && !snowy ? 1 - Math.min(1, Math.max(0, (d - 60) / 90)) : 0;
-    gInfo[i * 3] = ax < PATH ? 1 : ax < PATH + 1.4 ? 0.5 : crop * 0.9;
+    gInfo[i * 3] = crop * 0.9;
     gInfo[i * 3 + 1] = dx;
     gInfo[i * 3 + 2] = crop;
   }
@@ -505,17 +634,97 @@ const KINDS = {
   oak: () => broadleaf(11, 0.4, 3.6, 0.8, leafTex.oak, 0x8cb860, 0xd8a040, false),
   bigOak: () => broadleaf(15, 0.6, 5.0, 0.75, leafTex.oak, 0x7ea85a, 0xc88a38, false),
   maple: () => broadleaf(12, 0.36, 3.6, 0.9, leafTex.oak, 0x86b45c, 0xd0582c, false),
-  birch: () => broadleaf(13, 0.22, 2.4, 1.1, leafTex.birch, 0xa8c868, 0xe8c84a, true),
+  birch: () => broadleaf(10.5, 0.2, 3.1, 1.15, leafTex.birch, 0xa8c868, 0xe8c84a, true), // a broad crown low on a shorter trunk: the 13 m stick with a ball on top read as a telephone pole
   poplar: () => column(18, 0.3, leafTex.birch, 0x8cb45a),
   sapling: () => broadleaf(3.5, 0.08, 1.2, 0.9, leafTex.oak, 0x9cc468, 0xe0a848, false),
   bush: () => shrub(1.1, leafTex.oak, 0x7ea456),
   shrub: () => shrub(0.7, leafTex.pine, 0x8a9a5e),
-  pine: () => conifer(16, 0.35, 2.8, 0.5, leafTex.pine, 0x4e8050),
+  pine: () => conifer(13, 0.3, 3.5, 0.22, leafTex.pine, 0x4e8050), // fuller and lower-skirted: the old 16 m with a bare lower half read as telephone poles (user 2026-11-26)
   spruce: () => conifer(18, 0.4, 3.0, 0.2, leafTex.pine, 0x3a6a46),
   fir: () => conifer(12, 0.34, 3.0, 0.15, leafTex.pine, 0x4a7a4a),
   dead: () => deadTree(),
   cactus: () => cactus(),
 };
+// ---- real models (vinish.dev, CC BY 4.0; credits in CREDITS.txt), simplified for the tablet ----
+// Loaded once per page for the kinds this biome uses; each tree is a clone sharing the model's geometry
+// and materials. Leaves sway like the drawn trees' leaves do. If a model fails to load the kind is dropped.
+const GLB_FILES = {
+  g_oak: "oak-tree", g_birch: "birch-tree", g_pine: "pine-tree", g_maple: "autumn-maple", g_cypress: "italian-cypress", g_acacia: "acacia-tree",
+  g_saguaro: "saguaro-cactus", g_dead: "dead-tree", g_roundbush: "round-bush", g_fern: "fern", g_shrub: "flowering-shrub", g_wildflower: "wildflower-patch",
+  g_palm: "fan-palm", g_spruce: "snowy-spruce", g_apple: "apple-tree", g_stump: "tree-stump", g_coconut: "coconut-palm", g_banana: "banana-plant",
+  g_bamboo: "bamboo-clump", g_monstera: "monstera", g_log: "fallen-log", g_cottage: "stone-cottage", g_barn: "barn", g_silo: "silo", g_bale: "round-bale",
+  g_beachhouse: "beach-house", g_cabin: "log-cabin", g_aframe: "a-frame-cabin", g_family: "family-house", g_tiny: "tiny-house",
+  g_grass: "grass-tuft", g_tallgrass: "tall-grass", g_drygrass: "dry-grass", g_clover: "clover-patch", g_lavender: "lavender", g_poppies: "poppies", g_daisies: "daisies",
+  g_daffodils: "daffodils", g_meadow: "meadow-patch", g_sword: "sword-fern", g_bracken: "bracken-fern",
+  g_townhouses: "townhouses", g_victorian: "victorian-house", g_pastel: "pastel-townhouses", g_flowershop: "flower-shop", g_apt1: "apartment-block-01",
+  g_apt2: "apartment-block-02", g_clock: "clock-tower", g_cherry: "cherry-blossom-tree", g_streetlight: "street-light", g_hydrant: "fire-hydrant",
+  g_bikerack: "bike-rack", g_bin: "litter-bin", g_busstop: "bus-stop", g_sailboat: "sailboat", g_fishing: "fishing-boat", g_rowboat: "rowboat",
+  g_lighthouse: "red-and-white-lighthouse", g_stonewall: "moss-covered-stone-wall", g_mossrock: "moss-covered-rock", g_mosslog: "moss-covered-log",
+  g_mossstump: "mossy-tree-stump", g_fence: "fence", g_mesa: "desert-mesa", g_arch: "rock-arch",
+  g_boxwood: "boxwood-ball", g_berry: "berry-bush", g_redbush: "red-autumn-bush", g_hedge: "tall-privet-hedge", g_juniper: "spreading-juniper", g_hydrangea: "hydrangea-bush",
+  g_granite: "granite-boulder", g_mossy: "mossy-boulders", g_pile: "rock-pile", g_snowyrocks: "snowy-rocks",
+};
+// The ground cover (the old crossed-card clumps) is now models: each clump name is a mix of these.
+const CLUMP_MODELS = { lush: ["g_grass", "g_tallgrass", "g_clover"], dry: ["g_drygrass", "g_tallgrass"], flower: ["g_daisies", "g_poppies", "g_meadow", "g_daffodils"], heather: ["g_lavender"] };
+const CLUMP_HEIGHT = { g_grass: 0.45, g_tallgrass: 0.9, g_drygrass: 0.7, g_clover: 0.25, g_lavender: 0.7, g_poppies: 0.75, g_daisies: 0.5, g_daffodils: 0.6, g_meadow: 0.5, g_sword: 0.8, g_bracken: 1.0 };
+const ROCK_KINDS = new Set(["g_granite", "g_mossy", "g_pile", "g_snowyrocks"]);
+// Set dressing, the town, the coast: more models a biome loads (the old code-drawn logs, fences, walls, barns, boats and houses are gone).
+const EXTRA = {
+  forest: ["g_mosslog", "g_mossstump"], pine: ["g_mosslog", "g_mossstump"], autumn: ["g_mosslog", "g_mossstump"],
+  meadow: ["g_fence", "g_barn", "g_silo", "g_bale"], fields: ["g_barn", "g_silo", "g_bale"], moor: ["g_stonewall", "g_mossrock", "g_pile"], mountains: ["g_pile"],
+  desert: ["g_mesa", "g_arch"], coast: ["g_lighthouse", "g_sailboat", "g_fishing", "g_rowboat", "g_mosslog"],
+  town: ["g_townhouses", "g_victorian", "g_pastel", "g_flowershop", "g_apt1", "g_apt2", "g_clock", "g_cherry", "g_oak", "g_maple", "g_streetlight", "g_hydrant", "g_bikerack", "g_bin", "g_busstop"],
+};
+// Size each model is shown at (a multiplier on its own real-world size).
+const GLB_SCALE = { g_oak: 1.2, g_birch: 1.3, g_pine: 1.1, g_maple: 1.25, g_cypress: 1.1, g_acacia: 1.2, g_spruce: 1.1, g_palm: 1.0, g_apple: 1.3, g_coconut: 1.1, g_banana: 1.3, g_bamboo: 1.2, g_cottage: 1.0, g_barn: 1.0, g_cabin: 1.0, g_aframe: 1.0, g_family: 1.0, g_tiny: 1.0 };
+// How many buildings each landscape has, and which models (a few, spread along the road, never the same one twice running).
+const HOUSE_SETS = {
+  forest: [["g_cabin", "g_cottage"], 3], pine: [["g_cabin", "g_aframe"], 3], mountains: [["g_aframe", "g_cabin"], 2], autumn: [["g_cottage", "g_cabin"], 4],
+  meadow: [["g_cottage", "g_family", "g_tiny"], 4], fields: [["g_family", "g_cottage", "g_tiny"], 4], moor: [["g_cottage"], 3], coast: [["g_beachhouse", "g_tiny"], 4],
+  tuscany: [["g_cottage", "g_family", "g_tiny"], 4],
+};
+const HOUSE_KINDS = new Set(["g_townhouses", "g_victorian", "g_pastel", "g_flowershop", "g_apt1", "g_apt2", "g_clock", "g_cottage", "g_barn", "g_silo", "g_beachhouse", "g_cabin", "g_aframe", "g_family", "g_tiny"]);
+const BUILDING_PROPS = new Set(["g_streetlight", "g_busstop", "g_hydrant", "g_bikerack", "g_bin", "g_fence", "g_lighthouse", "g_sailboat", "g_fishing", "g_rowboat"]);
+const LEAFY = /leaf|leaves|needle|crown|frond|flower|petal|spray/i;
+const GLB = {};
+{
+  const need = new Set([...B.trees, ...(B.rockKinds || []), ...B.clumps.flatMap((c) => CLUMP_MODELS[c] || []), ...(EXTRA[LAND] || []), ...((HOUSE_SETS[LAND] || [[]])[0])].filter((k) => GLB_FILES[k]));
+  if (B.town) need.add("g_oak");
+  if (B.hedges) need.add("g_hedge");
+  await Promise.all([...need].map(async (k) => {
+    try {
+      const gltf = await new GLTFLoader().loadAsync("models/" + GLB_FILES[k] + ".glb");
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model);
+      const height = Math.max(box.max.y - box.min.y, 0.5), size = box.getSize(new THREE.Vector3());
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = o.material.clone();
+        const building = HOUSE_KINDS.has(k) || BUILDING_PROPS.has(k);
+        // Buildings are solid (user 2026-11-26: "a lot of the town buildings are semi transparent"): their glass is not blended or cut away.
+        if (building) { m.transparent = false; m.opacity = 1; m.alphaTest = 0; m.depthWrite = true; if (/glass|window|pane/i.test(m.name || "")) m.color.multiplyScalar(0.45); }
+        const leafy = !building && (LEAFY.test(o.name + " " + (o.parent ? o.parent.name : "")) || m.alphaTest > 0 || m.transparent);
+        if (leafy) {
+          m.side = THREE.DoubleSide; m.alphaTest = Math.max(m.alphaTest, 0.5); m.transparent = false; m.depthWrite = true;
+          sway(m, 0.06 * height / 8, height);
+        }
+        if (snowy && !ROCK_KINDS.has(k)) m.color.lerp(new THREE.Color(0xdfe5ea), 0.4);
+        o.material = m;
+      });
+      if (ROCK_KINDS.has(k)) model.scale.setScalar(2.2 / Math.max(size.x, size.y, size.z, 0.1)); // rocks are sized like the drawn ones
+      else if (GLB_SCALE[k]) model.scale.setScalar(GLB_SCALE[k]);
+      const wrap = new THREE.Group(); wrap.add(model);
+      GLB[k] = wrap;
+    } catch (e) { console.log("model " + k + " failed: " + e); }
+  }));
+  for (const k of Object.keys(GLB)) KINDS[k] = () => { const o = GLB[k].clone(); if (HOUSE_KINDS.has(k)) o.userData.house = true; return o; };
+  // A biome never asks for a kind that did not load.
+  if (HOUSE_SETS[LAND]) HOUSE_SETS[LAND][0] = HOUSE_SETS[LAND][0].filter((k) => GLB[k]);
+  B.trees = B.trees.filter((k) => !GLB_FILES[k] || GLB[k]);
+  if (B.rockKinds) B.rockKinds = B.rockKinds.filter((k) => GLB[k]);
+  if (!B.trees.length) B.trees = ["oak"];
+}
+
 function broadleaf(h, r, cr, squash, map, colour, autumn, birch) {
   // Autumn: a green sheet cannot be tinted orange (it turned muddy), so every broadleaf wears the
   // golden birch sheet, warmed toward its own autumn colour by leafColour.
@@ -528,7 +737,7 @@ function broadleaf(h, r, cr, squash, map, colour, autumn, birch) {
   const lobes = [];
   const cy = h - cr * 1.1;
   lobes.push(lobe(cr, squash, 0, cy, 0));
-  const n = birch ? 1 : 2 + (h > 13 ? 1 : 0);
+  const n = birch ? 2 : 2 + (h > 13 ? 1 : 0);
   const a0 = rand() * Math.PI * 2;
   for (let i = 0; i < n; i++) {
     const a = a0 + (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.8, off = cr * (0.5 + rand() * 0.4);
@@ -582,18 +791,26 @@ function conifer(h, r, cr, start, map, colour) {
 }
 function deadTree() {
   const g = new THREE.Group();
-  const h = 4 + rand() * 3;
+  const h = 3.5 + rand() * 2.5;
   g.add(trunk(h, 0.2, false));
   const parts = [];
-  for (let i = 0; i < 4; i++) {
-    const b = new THREE.CylinderGeometry(0.03, 0.07, 1.4 + rand(), 5);
-    b.translate(0, 0.7, 0);
-    b.rotateZ((rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 0.6));
-    b.rotateY(rand() * Math.PI * 2);
-    b.translate(0, h * (0.5 + rand() * 0.4), 0);
+  // Gnarled, not a pole: many long limbs that fork, from low on the trunk to the top, and a lean.
+  for (let i = 0; i < 8; i++) {
+    const len = 1.3 + rand() * 1.5, lean = (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.7), spin = rand() * Math.PI * 2;
+    const y = h * (0.3 + rand() * 0.65);
+    const b = new THREE.CylinderGeometry(0.025, 0.08, len, 5);
+    b.translate(0, len / 2, 0); b.rotateZ(lean); b.rotateY(spin); b.translate(0, y, 0);
     parts.push(b);
+    // A fork growing from the end of the limb.
+    const tip = new THREE.Vector3(0, len, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), lean).applyAxisAngle(new THREE.Vector3(0, 1, 0), spin);
+    const flen = len * 0.55;
+    const f = new THREE.CylinderGeometry(0.012, 0.035, flen, 4);
+    f.translate(0, flen / 2, 0); f.rotateZ((rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 0.6)); f.rotateY(rand() * Math.PI * 2);
+    f.translate(tip.x, tip.y + y, tip.z);
+    parts.push(f);
   }
   g.add(new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map: barkTex, color: 0xb8a898, roughness: 1 })));
+  g.rotation.z = (rand() - 0.5) * 0.25; g.rotation.x = (rand() - 0.5) * 0.25;
   return g;
 }
 // A saguaro: a ribbed column with one to three upturned arms.
@@ -624,25 +841,72 @@ function cactus() {
 const props = [];
 function place(p, wz) {
   const side = rand() < 0.5 ? -1 : 1;
-  p.x = side * (B.near + Math.pow(rand(), 1.2) * 55);
+  p.x = side * (p.obj.userData.house ? 16 + rand() * 40 : Math.max(B.near, PATH + 2.2) + Math.pow(rand(), 1.2) * 55);
   if (B.sea && p.x > 8) p.x = -p.x; // nothing grows in the sea
   p.wz = wz;
-  p.obj.rotation.y = rand() * Math.PI * 2;
-  p.obj.scale.setScalar(0.75 + rand() * 0.55);
+  if (p.obj.userData.house) { // a building faces the street, a little off square
+    p.face = -Math.sign(p.x || 1) * Math.PI / 2 + (rand() - 0.5) * 0.35;
+    p.obj.rotation.y = p.face;
+    p.obj.scale.setScalar(0.95 + rand() * 0.2);
+  } else {
+    p.obj.rotation.y = rand() * Math.PI * 2;
+    p.obj.scale.setScalar(0.75 + rand() * 0.55);
+  }
 }
+// ---- buildings in a few colour variants (walls, roofs, doors, awnings), so the same model is not the same colours twice ----
+const WALL_TINTS = [[1, 1, 1], [1, 0.9, 0.74], [0.8, 0.9, 1], [0.86, 1, 0.84], [1, 0.82, 0.88], [0.72, 0.72, 0.76], [1, 0.96, 0.62], [0.66, 0.78, 0.92], [0.92, 0.7, 0.5], [0.8, 0.86, 0.7]];
+const ROOF_TINTS = [[1, 1, 1], [0.7, 0.72, 0.8], [1, 0.8, 0.7], [0.62, 0.66, 0.6], [0.9, 0.78, 0.9]];
+const DOORS = [0x7a1f1f, 0x1c3f7a, 0x1f5a35, 0x2b2b2b, 0xb0842a, 0x6a2a6a, 0x1e6a6a];
+const AWNINGS = [0x8a1f2a, 0x1f4a8a, 0x1f6a3f, 0xb07a1f, 0x5a2a7a, 0x2a2a2a];
+const variantCache = new Map();
+const variantMat = (k, m, v) => {
+  const key = k + "|" + m.uuid + "|" + v;
+  let c = variantCache.get(key);
+  if (c) return c;
+  c = m;
+  const n = m.name || "";
+  if (/^(Render|Brick|Stucco|Siding|Stone_Wall|Limestone|Fishscale)/.test(n)) { c = m.clone(); c.color.setRGB(...WALL_TINTS[(v * 3 + n.length) % WALL_TINTS.length]); }
+  else if (/^(Roof|Slate)/.test(n)) { c = m.clone(); c.color.setRGB(...ROOF_TINTS[(v + n.length) % ROOF_TINTS.length]); }
+  else if (/^Door/.test(n) && !m.map) { c = m.clone(); c.color.set(DOORS[(v * 2 + n.length) % DOORS.length]).multiplyScalar(0.5); }
+  else if (/^Awning/.test(n)) { c = m.clone(); c.color.set(AWNINGS[(v + n.length) % AWNINGS.length]); }
+  variantCache.set(key, c);
+  return c;
+};
+const colouredBuilding = (k, v) => {
+  const o = GLB[k].clone(); o.userData.house = true;
+  o.traverse((m) => { if (m.isMesh && m.material) m.material = variantMat(k, m.material, v); });
+  return o;
+};
+
 (function buildTrees() {
   const variants = {};
   const kinds = [...new Set(B.trees)];
   for (const k of kinds) variants[k] = [KINDS[k](), KINDS[k](), KINDS[k]()];
-  for (let i = 0; i < B.count; i++) {
+  for (let i = 0, n = Math.round(B.count * 0.85); i < n; i++) {
     const obj = pick(variants[pick(B.trees)]).clone();
     scene.add(obj);
     const p = { obj, x: 0, wz: 0 };
     place(p, rand() * 300 - 15);
     props.push(p);
+    if (obj.userData.house) pads.push({ p, r0: 7, r1: 15, y: 0 });
+  }
+  // A few buildings, spread along the road, each model in its own colours.
+  if (HOUSE_SETS[LAND] && HOUSE_SETS[LAND][0].length) {
+    const [kinds, n] = HOUSE_SETS[LAND];
+    let lastV = -1;
+    for (let i = 0; i < n; i++) {
+      const k = kinds[i % kinds.length];
+      let v = Math.floor(rand() * 10); if (v === lastV) v = (v + 3) % 10; lastV = v;
+      const obj = colouredBuilding(k, v);
+      scene.add(obj);
+      const p = { obj, x: 0, wz: 0 };
+      place(p, i * (300 / n) + rand() * 40 - 15);
+      props.push(p);
+      pads.push({ p, r0: 7, r1: 15, y: 0 });
+    }
   }
   // Hedges along the field lanes.
-  if (B.hedges) {
+  if (B.hedges && !GLB.g_hedge) {
     const hedge = [KINDS.bush(), KINDS.bush(), KINDS.bush()];
     for (let i = 0; i < 70; i++) {
       const obj = pick(hedge).clone();
@@ -655,88 +919,54 @@ function place(p, wz) {
   }
 })();
 
-// ---- the old town: terraces both sides of a paved street, street trees and lamps ----
-// Each house is a box with a painted front (storeys of windows, a door, the house colour), a hipped
-// roof, and lit windows at night. Houses run on continuously along each side: one that is passed
-// is moved to the far end of its row.
+// ---- the old town: real buildings (vinish.dev) in rows on both sides of a paved street, street trees, lamps and street furniture ----
+// Each building faces the street and sits end to end with the next one in its row; one that is passed is moved to the far end of its row.
 const town = [];
-if (B.town) {
-  const COLOURS = ["#9b4a3a", "#b86a4e", "#e8dcc4", "#f2efe8", "#c9b48a", "#8d9a86", "#7d8fa0", "#d8c0a8"];
-  const ROOFS = [0x4a3a36, 0x5a4a44, 0x3c3f44, 0x6a3a2e];
-  function facade(w, h, storeys, cols, colour, lit) {
-    const c = document.createElement("canvas"); c.width = 256; c.height = Math.round(256 * h / w);
-    const g = c.getContext("2d"), W = c.width, H = c.height;
-    g.fillStyle = lit ? "#000" : colour; g.fillRect(0, 0, W, H);
-    if (!lit) { // brick or render texture: faint courses
-      g.globalAlpha = 0.08; g.fillStyle = "#000";
-      for (let y = 0; y < H; y += 6) g.fillRect(0, y, W, 1);
-      g.globalAlpha = 1;
-    }
-    const fh = H / storeys;
-    for (let s = 0; s < storeys; s++) for (let k = 0; k < cols; k++) {
-      const cw = W / cols, x = k * cw + cw * 0.25, y = H - (s + 1) * fh + fh * 0.22, ww = cw * 0.5, wh = fh * 0.55;
-      const door = s === 0 && k === Math.floor(cols / 2);
-      if (lit) {
-        if (!door && rand() < 0.45) { g.fillStyle = rand() < 0.5 ? "#ffd89a" : "#ffe9c0"; g.fillRect(x, y, ww, wh); }
-        continue;
-      }
-      if (door) { g.fillStyle = "#3a2a22"; g.fillRect(x + ww * 0.1, H - fh * 0.78, ww * 0.8, fh * 0.78); continue; }
-      g.fillStyle = "#f4f2ee"; g.fillRect(x - 3, y - 3, ww + 6, wh + 6); // frame
-      g.fillStyle = "#3d4a56"; g.fillRect(x, y, ww, wh);
-      g.fillStyle = "rgba(255,255,255,0.18)"; g.fillRect(x, y, ww * 0.45, wh); // glass sheen
-      g.fillStyle = "#f4f2ee"; g.fillRect(x + ww / 2 - 1, y, 2, wh); g.fillRect(x, y + wh / 2 - 1, ww, 2);
-    }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    return t;
-  }
-  function house() {
-    const storeys = 2 + Math.floor(rand() * 2), w = 5.5 + rand() * 3.5, h = storeys * 3.1 + 0.6, d = 8;
-    const cols = w > 7.5 ? 3 : 2, colour = pick(COLOURS);
-    const front = new THREE.MeshStandardMaterial({ map: facade(w, h, storeys, cols, colour, false), roughness: 0.9,
-      emissive: 0xffffff, emissiveMap: facade(w, h, storeys, cols, colour, true), emissiveIntensity: night ? 1.1 : TIME === "sunset" ? 0.25 : 0 });
-    const wall = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), [front, front, wall, wall, wall, wall]);
-    body.position.y = h / 2;
-    const roofH = 2.2 + rand() * 1.6;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1), new THREE.MeshStandardMaterial({ color: snowy ? 0xe8ecf0 : pick(ROOFS), roughness: 0.85, flatShading: true }));
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(d + 0.6, roofH, w + 0.2);
-    roof.position.y = h + roofH / 2;
-    const g = new THREE.Group(); g.add(body, roof);
-    g.userData.w = w;
-    return g;
-  }
-  const variants = Array.from({ length: 10 }, house);
-  // Two rows; the street side of each house faces the trail.
+if (B.town && GLB.g_townhouses) {
+  // The models' frontage (width) and depth, in metres, and how often each is used.
+  const TOWN = [
+    ["g_townhouses", 15.1, 12.2, 3], ["g_victorian", 14.5, 13.8, 3], ["g_pastel", 20.9, 15.7, 2], ["g_flowershop", 6.6, 12.7, 1],
+    ["g_apt1", 14.7, 13.6, 2], ["g_apt2", 11.2, 12.6, 2], ["g_clock", 13.2, 13.2, 0.4],
+  ].filter(([k]) => GLB[k]);
+  // Buildings come from a shuffled deck: every model once before any repeats, never the same twice running, and each in colours of its own.
+  const deckOf = () => { const d = TOWN.flatMap(([k, w, dd, n]) => Array(Math.max(1, Math.round(n))).fill([k, w, dd])); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+  let deck = [], lastKind = "";
+  const nextBuilding = () => { if (deck.length < 2) deck = deck.concat(deckOf()); let i = 0; while (deck[i][0] === lastKind && i < deck.length - 1) i++; const b = deck.splice(i, 1)[0]; lastKind = b[0]; return b; };
+  let lastVariant = -1;
+  const S = 0.85; // a little under life size, so the street reads wide
   for (const side of [-1, 1]) {
     let wz = -20;
-    for (let i = 0; i < 44; i++) {
-      const obj = pick(variants).clone();
-      const w = obj.userData.w;
+    for (let i = 0; i < 40; i++) {
+      const [k, mw, md] = nextBuilding();
+      let v = Math.floor(rand() * 10); if (v === lastVariant) v = (v + 1 + Math.floor(rand() * 8)) % 10; lastVariant = v;
+      const obj = colouredBuilding(k, v);
+      const w = mw * S, d = md * S;
+      obj.scale.setScalar(S);
+      obj.rotation.y = -side * Math.PI / 2; // the front (+z in the model) faces the street
       scene.add(obj);
-      town.push({ obj, side, x: side * (12.6 + rand() * 0.6), wz: wz + w / 2, w, row: side }); // fronts at ~8.6 m: room for the pavement trees
-      wz += w + (rand() < 0.15 ? 2 + rand() * 4 : 0.05); // now and then a gap (an alley)
+      town.push({ obj, side, x: side * (8.8 + d / 2), wz: wz + w / 2, w, row: side, base: obj.rotation.y });
+      wz += w + (rand() < 0.12 ? 2 + rand() * 3 : 0.1);
     }
   }
-  // Street trees in the pavement and lamp posts, every so often on both sides.
-  const trees = [KINDS.oak(), KINDS.maple(), KINDS.birch()];
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.6, metalness: 0.4 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffd590, emissiveIntensity: night ? 2.2 : 0.1 });
-  function lamp() {
-    const g = new THREE.Group();
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.2, 8), lampMat); post.position.y = 2.1;
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.45, 6), lampMat); head.position.y = 4.35;
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), glass); bulb.position.y = 4.12;
-    g.add(post, head, bulb);
-    return g;
-  }
+  // Street trees on the pavement, a street light between them, and street furniture now and then, on both sides.
+  const treeKinds = ["g_cherry", "g_oak", "g_maple"].filter((k) => GLB[k]);
   for (let i = 0; i < 26; i++) {
     const side = i % 2 ? -1 : 1;
-    const tree = pick(trees).clone(); tree.scale.setScalar(0.42 + rand() * 0.14); tree.rotation.y = rand() * 6;
+    const tree = GLB[pick(treeKinds)].clone(); tree.scale.setScalar(0.4 + rand() * 0.12); tree.rotation.y = rand() * 6;
     scene.add(tree);
-    town.push({ obj: tree, x: side * (4.6 + rand() * 0.3), wz: i * 13 + rand() * 4, span: 26 * 13 });
-    const l = lamp(); scene.add(l);
-    town.push({ obj: l, x: -side * 4.4, wz: i * 13 + 6.5, span: 26 * 13 });
+    town.push({ obj: tree, x: side * (4.9 + rand() * 0.3), wz: i * 13 + rand() * 4, span: 26 * 13 });
+    if (GLB.g_streetlight) {
+      const l = GLB.g_streetlight.clone(); l.scale.setScalar(0.62); l.rotation.y = -side * Math.PI / 2; // the arm reaches over the street
+      scene.add(l);
+      town.push({ obj: l, x: -side * 5.6, wz: i * 13 + 6.5, span: 26 * 13, base: l.rotation.y });
+    }
+  }
+  const furniture = [["g_hydrant", 6, 5.6, 1], ["g_bikerack", 5, 5.4, 1], ["g_bin", 6, 5.5, 1.1], ["g_busstop", 2, 6.0, 1]].filter(([k]) => GLB[k]);
+  for (const [k, n, x, sc] of furniture) for (let i = 0; i < n; i++) {
+    const side = i % 2 ? -1 : 1;
+    const o = GLB[k].clone(); o.scale.setScalar(sc); o.rotation.y = -side * Math.PI / 2;
+    scene.add(o);
+    town.push({ obj: o, x: side * x, wz: rand() * 340, span: 340, base: o.rotation.y });
   }
 }
 function updateTown() {
@@ -747,8 +977,8 @@ function updateTown() {
     if (t.row && t.wz + t.w / 2 < travelled - 15) { t.wz = rowEnd[t.row] + 0.05 + t.w / 2; rowEnd[t.row] = t.wz + t.w / 2; }
     if (t.span && t.wz < travelled - 15) t.wz += t.span;
     const ahead = t.wz - travelled;
-    t.obj.position.set(windPath(t.wz) - windPath(travelled) + t.x, ahead * grade, -ahead);
-    t.obj.visible = ahead < 320;
+    roadPos(t.wz, t.x); t.obj.position.set(RP.X, RP.Y, RP.Z); if (t.base !== undefined) t.obj.rotation.y = t.base - RP.h;
+    t.obj.visible = ahead < (t.row ? 185 : 260); // the haze hides what is further; fewer buildings drawn
   }
 }
 
@@ -771,7 +1001,7 @@ function rockGeo(squash) {
 const rockShapes = [rockGeo(0.65), rockGeo(0.75), rockGeo(1.3), rockGeo(0.5)];
 const rocks = [];
 for (let i = 0; i < B.rocks; i++) {
-  const m = new THREE.Mesh(pick(rockShapes), rockMat);
+  const m = B.rockKinds && B.rockKinds.length ? GLB[pick(B.rockKinds)].clone() : new THREE.Mesh(pick(rockShapes), rockMat);
   scene.add(m);
   const r = { obj: m, x: 0, wz: 0 };
   placeRock(r, rand() * 300 - 15);
@@ -779,12 +1009,46 @@ for (let i = 0; i < B.rocks; i++) {
 }
 function placeRock(r, wz) {
   const side = rand() < 0.5 ? -1 : 1;
-  r.x = side * (2.6 + Math.pow(rand(), 1.4) * 60);
+  r.x = side * (PATH + 2.4 + Math.pow(rand(), 1.4) * 60);
   if (B.sea && r.x > 18) r.x = 14 + rand() * 4; // boulders along the shore
   r.wz = wz;
   r.obj.rotation.y = rand() * Math.PI * 2;
   const k = Math.abs(r.x) < 6 ? 0.25 + rand() * 0.35 : 0.5 + Math.pow(rand(), 2) * (LAND === "mountains" ? 4 : 2);
   r.obj.scale.set(k * (0.8 + rand() * 0.4), k, k * (0.8 + rand() * 0.4));
+}
+
+// ---- hedgerows (user 2026-11-26: "hedges all render like lego blocks"): the model's sections laid end to end, no gaps, in one
+// instanced mesh per part, so a lane's hedge is one continuous clipped hedge rather than a scatter of boxes ----
+const hedgeRows = [];
+if (B.hedges && GLB.g_hedge) {
+  const wrap = GLB.g_hedge;
+  wrap.updateMatrixWorld(true);
+  const SECTION = 2.18, HS = 0.8; // a section's length, and the size it is shown at
+  const L = SECTION * HS, N = Math.ceil(330 / L);
+  const meshes = [];
+  wrap.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = new THREE.InstancedMesh(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, N * 2);
+    m.frustumCulled = false; scene.add(m); meshes.push(m);
+  });
+  const items = [];
+  for (const side of [-1, 1]) for (let i = 0; i < N; i++) items.push({ side, wz: -12 + i * L, h: 0.94 + ((i * 7919) % 13) / 13 * 0.12 });
+  hedgeRows.push({ meshes, items, span: N * L, HS });
+}
+const yAxis = new THREE.Vector3(0, 1, 0), hq2 = new THREE.Quaternion(), hm4 = new THREE.Matrix4(), hq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), hat = new THREE.Vector3(), hs = new THREE.Vector3();
+function updateHedges() {
+  for (const row of hedgeRows) {
+    row.items.forEach((it, i) => {
+      if (it.wz < travelled - 15) it.wz += row.span;
+      const x = it.side * 4.6, ahead = it.wz - travelled;
+      roadPos(it.wz, x); hat.set(RP.X, RP.Y - 0.03, RP.Z);
+      hs.set(row.HS, row.HS * it.h, row.HS);
+      hq2.setFromAxisAngle(yAxis, Math.PI / 2 - RP.h);
+      hm4.compose(hat, hq2, hs);
+      for (const m of row.meshes) m.setMatrixAt(i, hm4);
+    });
+    for (const m of row.meshes) m.instanceMatrix.needsUpdate = true;
+  }
 }
 
 function updateProps() {
@@ -793,13 +1057,13 @@ function updateProps() {
       if (p.hedge) p.wz = travelled + 280 + rand() * 25; else place(p, travelled + 280 + rand() * 25);
     }
     const ahead = p.wz - travelled;
-    p.obj.position.set(windPath(p.wz) - windPath(travelled) + p.x, ahead * grade + hills(p.x, p.wz) - 0.05, -ahead);
+    roadPos(p.wz, p.x); p.obj.position.set(RP.X, RP.Y - 0.05, RP.Z); if (p.obj.userData.house) p.obj.rotation.y = p.face - RP.h;
     p.obj.visible = ahead < 320;
   }
   for (const r of rocks) {
     if (r.wz < travelled - 15) placeRock(r, travelled + 280 + rand() * 25);
     const ahead = r.wz - travelled;
-    r.obj.position.set(windPath(r.wz) - windPath(travelled) + r.x, ahead * grade + hills(r.x, r.wz) - 0.15 * r.obj.scale.y, -ahead);
+    roadPos(r.wz, r.x); r.obj.position.set(RP.X, RP.Y - 0.15 * r.obj.scale.y, RP.Z);
     r.obj.visible = ahead < 320;
   }
 }
@@ -826,6 +1090,25 @@ function clumpMaterial(file, colour) {
   return m;
 }
 const clumps = [];
+// A clump of one model: an instanced mesh for each part of the model, all sharing the same placements.
+function addModelClumps(kind, n, xFn, scale) {
+  const wrap = GLB[kind];
+  if (!wrap) return;
+  wrap.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(wrap);
+  const base = (CLUMP_HEIGHT[kind] || 0.6) / Math.max(box.max.y - box.min.y, 0.05);
+  const meshes = [];
+  wrap.traverse((o) => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    const m = new THREE.InstancedMesh(geo, o.material, n);
+    m.frustumCulled = false;
+    scene.add(m); meshes.push(m);
+  });
+  const items = [];
+  for (let i = 0; i < n; i++) items.push({ x: xFn(), wz: rand() * 120 - 10, s: base * (scale[0] + rand() * (scale[1] - scale[0])), r: rand() * Math.PI * 2, xFn });
+  clumps.push({ meshes, items });
+}
 function addClumps(file, n, xFn, colour, scale) {
   const mesh = new THREE.InstancedMesh(clumpGeo, clumpMaterial(file, colour), n);
   const items = [];
@@ -836,11 +1119,16 @@ function addClumps(file, n, xFn, colour, scale) {
     mesh.setColorAt(i, c);
   }
   scene.add(mesh);
-  clumps.push({ mesh, items });
+  clumps.push({ meshes: [mesh], items });
 }
-const trailSide = () => (rand() < 0.5 ? -1 : 1) * (1.8 + Math.pow(rand(), 1.6) * 16);
+// Nothing grows on the road or its verge (user 2026-11-26): ground cover starts well beyond the path's edge.
+const trailSide = () => (rand() < 0.5 ? -1 : 1) * (PATH + 1.5 + Math.pow(rand(), 1.6) * 16);
 const perKind = Math.round(B.clumpN * (snowy ? 0.4 : 1));
-for (const name of B.clumps) addClumps("clump_" + name + ".png", perKind, trailSide, snowy ? 0xdde2e8 : 0xffffff, [0.7, 1.5]);
+for (const name of B.clumps) {
+  const kinds = (CLUMP_MODELS[name] || []).filter((k) => GLB[k]);
+  if (!kinds.length) { addClumps("clump_" + name + ".png", perKind, trailSide, snowy ? 0xdde2e8 : 0xffffff, [0.7, 1.5]); continue; }
+  for (const k of kinds) addModelClumps(k, Math.max(6, Math.round(perKind * 0.3 / kinds.length)), trailSide, [0.7, 1.5]); // ground cover is sparse: it cost frames (user 2026-11-26)
+}
 // Fields: rows of ripe crops on both sides of the lane, beyond the hedges.
 if (B.crops && !snowy) {
   addClumps("clump_dry.png", 520, () => (rand() < 0.5 ? -1 : 1) * (6 + Math.floor(rand() * 40) * 0.9), 0xf0d070, [0.9, 1.2]);
@@ -855,12 +1143,13 @@ function updateClumps() {
       const ahead = it.wz - travelled;
       // Clumps grow out of the ground in the last stretch, so nothing pops in.
       const grow = Math.min(1, Math.max(0, (118 - ahead) / 8));
-      at.set(windPath(it.wz) - windPath(travelled) + it.x, ahead * grade + hills(it.x, it.wz) - 0.06, -ahead);
+      roadPos(it.wz, it.x); at.set(RP.X, RP.Y - 0.06, RP.Z);
       q.setFromAxisAngle(up, it.r);
       scl.setScalar(it.s * grow);
-      c.mesh.setMatrixAt(i, m4.compose(at, q, scl));
+      m4.compose(at, q, scl);
+      for (const m of c.meshes) m.setMatrixAt(i, m4);
     });
-    c.mesh.instanceMatrix.needsUpdate = true;
+    for (const m of c.meshes) m.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -965,6 +1254,7 @@ function updatePrecip(dt) {
 // ---- the trail map ----
 const mapCanvas = document.getElementById("map");
 if (params.get("preview")) mapCanvas.style.display = "none"; // card pictures (preview/*.jpg) have no map
+if (params.get("mapcorner")) { mapCanvas.style.top = "12px"; mapCanvas.style.right = "12px"; } // rides: the very upper right
 const mapCtx = mapCanvas.getContext("2d");
 // A workout made from a GPX file passes its real route (route=x,y;x,y..., GpxRoute.outline);
 // anything else gets a winding route drawn from the seed.
@@ -973,14 +1263,13 @@ const realRoute = (() => {
   return pts.length >= 2 ? pts : null;
 })();
 const route = realRoute || (() => {
+  // The map shows the road the 3D world really has (user 2026-11-26: "it's all straight"): a straight line, with the road's gentle
+  // sway (a few metres either side) drawn larger so it is not a ruler.
   const pts = [];
-  let x = 0, y = 0;
   const step = TOTAL / 240;
   for (let i = 0; i <= 240; i++) {
-    pts.push([x, y]);
     const d = i * step;
-    const heading = 0.9 * Math.sin(d / 420 + seed) + 0.5 * Math.sin(d / 190 + seed * 2);
-    x += Math.sin(heading) * step; y -= Math.cos(heading) * step;
+    pts.push([(windPath(d) - windPath(0)) * 1.5, -d]);
   }
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -1120,6 +1409,27 @@ if (!night && !grey && (TIME === "sunset" || TIME === "morning")) {
   glow.scale.set(520, 520, 1);
   scene.add(glow);
 }
+// The sun itself, a bright disc with a soft glow (the sky photos' own suns are mostly out of view), and a glow round the moon.
+if (!night && !grey) {
+  // A sprite with a hard bright core and a soft rim, so it reads as the sun whichever way it is seen.
+  const core = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.42, "rgba(255,252,235,1)"); gr.addColorStop(0.5, "rgba(255,240,200,0.55)"); gr.addColorStop(1, "rgba(255,230,170,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: core, color: 0xffffff, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, depthWrite: false, transparent: true }));
+  disc.position.copy(sunDir).multiplyScalar(690); disc.scale.set(TIME === "day" ? 110 : 140, TIME === "day" ? 110 : 140, 1); scene.add(disc);
+  if (TIME === "day") {
+    const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: LOOK.sun, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, opacity: 0.55 }));
+    g.position.copy(sunDir).multiplyScalar(700); g.scale.set(420, 420, 1); scene.add(g);
+  }
+}
+if (night && moonGlowPos) {
+  const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xaebfe8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, opacity: 0.45 }));
+  g.position.copy(moonGlowPos).multiplyScalar(0.99); g.scale.set(300, 300, 1); scene.add(g);
+}
 const shafts = [];
 let shaftMat = null;
 if (!night && !wet && !snowy && ["forest", "pine", "autumn"].includes(LAND) && WEATHER !== "overcast") {
@@ -1153,7 +1463,7 @@ function updateShafts(now) {
   for (const s of shafts) {
     if (s.wz < travelled + 6) { s.wz = travelled + 190 + rand() * 20; s.x = (rand() - 0.5) * 36; }
     const ahead = s.wz - travelled;
-    s.obj.position.set(windPath(s.wz) - windPath(travelled) + s.x, ahead * grade + hills(s.x, s.wz) + 20 * sunDir.y, -ahead);
+    roadPos(s.wz, s.x); s.obj.position.set(RP.X, RP.Y + 20 * sunDir.y, RP.Z);
     s.obj.visible = ahead < 200;
   }
 }
@@ -1240,6 +1550,18 @@ const BUILD = {
     return grp(hull, stripe, mast, sail);
   },
 };
+const wrapModel = (k, c = 1) => () => { const g = new THREE.Group(); const m = GLB[k].clone(); m.scale.multiplyScalar(c); g.add(m); return g; };
+if (GLB.g_mosslog) BUILD.log = wrapModel("g_mosslog", 1.5);
+if (GLB.g_mossstump) BUILD.stump = wrapModel("g_mossstump", 1.3);
+if (GLB.g_fence) BUILD.fence = wrapModel("g_fence", 1);
+if (GLB.g_stonewall) BUILD.wall = wrapModel("g_stonewall", 1);
+if (GLB.g_mossrock) BUILD.stone = wrapModel("g_mossrock", 2.4);
+if (GLB.g_pile) BUILD.cairn = wrapModel("g_pile", 0.5);
+if (GLB.g_bale) BUILD.hay = wrapModel("g_bale", 1);
+if (GLB.g_arch || GLB.g_mesa) BUILD.pillar = () => wrapModel(GLB.g_mesa && (!GLB.g_arch || rand() < 0.4) ? "g_mesa" : "g_arch", 1)();
+if (GLB.g_barn) BUILD.barn = () => { const g = new THREE.Group(); g.add(GLB.g_barn.clone()); if (GLB.g_silo) { const sl = GLB.g_silo.clone(); sl.position.set(9, 0, -3); g.add(sl); } return g; };
+if (GLB.g_lighthouse) BUILD.lighthouse = wrapModel("g_lighthouse", 1);
+if (GLB.g_sailboat || GLB.g_fishing || GLB.g_rowboat) BUILD.boat = () => wrapModel(pick(["g_sailboat", "g_fishing", "g_rowboat"].filter((k) => GLB[k])), 0.7)();
 const decor = [];
 // A scatter: [builder, count, x range]. Passed items come round again far ahead.
 function scatter(name, count, xmin, xmax, { span = 0, scale = [0.9, 1.2] } = {}) {
@@ -1267,9 +1589,9 @@ function row(name, spacing, x, count, len = spacing) {
   }
 }
 if (["forest", "pine", "autumn"].includes(LAND)) { scatter("log", 12, 4, 34); scatter("stump", 12, 3.5, 30); }
-if (LAND === "meadow") { row("fence", 6, -5.6, 50); row("fence", 6, 5.6, 50); scatter("barn", 2, 45, 90, { span: 400 }); scatter("hay", 6, 9, 36); }
+if (LAND === "meadow") { const fs = GLB.g_fence ? 2.5 : 6; row("fence", fs, -5.6, Math.round(300 / fs)); row("fence", fs, 5.6, Math.round(300 / fs)); scatter("barn", 2, 45, 90, { span: 400 }); scatter("hay", 6, 9, 36); }
 if (LAND === "fields") { scatter("barn", 3, 40, 80, { span: 400 }); scatter("hay", 26, 8, 44); }
-if (LAND === "moor") { row("wall", 4, -5.2, 70); row("wall", 4, 5.2, 70); scatter("stone", 10, 6, 40); scatter("cairn", 6, 5, 30); }
+if (LAND === "moor") { const ws = GLB.g_stonewall ? 2.4 : 4; row("wall", ws, -5.2, Math.round(280 / ws)); row("wall", ws, 5.2, Math.round(280 / ws)); scatter("stone", 10, 6, 40); scatter("cairn", 6, 5, 30); }
 if (LAND === "mountains") scatter("cairn", 12, 3.5, 30);
 if (LAND === "desert") scatter("pillar", 7, 22, 80, { scale: [0.8, 1.7] });
 if (LAND === "coast") { scatter("lighthouse", 1, 55, 70, { span: 700, scale: [1.5, 1.5] }); scatter("boat", 5, 70, 190); scatter("log", 8, 3.5, 12); }
@@ -1282,8 +1604,7 @@ function updateDecor(now) {
       else { d.wz = travelled + 280 + rand() * 25 + (d.span ? rand() * d.span : 0); rollDecor(d); }
     }
     const ahead = d.wz - travelled;
-    const y = ahead * grade + hills(d.x, d.wz) - 0.04;
-    d.obj.position.set(windPath(d.wz) - windPath(travelled) + d.x, d.name === "boat" ? -1.15 + Math.sin(now / 900 + d.wz) * 0.12 : y, -ahead);
+    roadPos(d.wz, d.x); const y = RP.Y - 0.04; d.obj.position.set(RP.X, d.name === "boat" ? -1.15 + Math.sin(now / 900 + d.wz) * 0.12 : y, RP.Z); if (d.row) d.obj.rotation.y = Math.PI / 2 - RP.h;
     d.obj.visible = ahead < 320;
   }
 }
@@ -1354,8 +1675,11 @@ scene.traverse((o) => {
   if (!o.isMesh || o === ground || o === sea || o.userData.fx || (o.material && (o.material.transparent || o.material.isShaderMaterial))) return;
   o.castShadow = true; o.receiveShadow = true;
 });
+// The town's buildings are big and many: they receive shadow but do not cast it (that doubled the triangles drawn).
+for (const t of town) if (t.row) t.obj.traverse((o) => { if (o.isMesh) o.castShadow = false; });
 ground.receiveShadow = true;
-for (const c of clumps) c.mesh.receiveShadow = true;
+// Ground cover receives shadow but does not cast it: hundreds of grass and flower instances doubled the triangles in the shadow pass.
+for (const c of clumps) for (const m of c.meshes) { m.receiveShadow = true; m.castShadow = false; }
 
 // ---- the loop ----
 let last = performance.now();
@@ -1397,19 +1721,24 @@ function tick(now) {
   speed += ((running ? targetSpeed : 0) - speed) * Math.min(1, dt * 4); // close behind the belt (and the coach)
   grade += (targetGrade - grade) * Math.min(1, dt * 0.8);
   travelled += speed * dt;
-  bob += dt * (2.4 + speed * 0.55) * Math.PI;
-  const amp = Math.min(0.05, speed * 0.012);
-  camera.position.y = EYE + Math.sin(bob) * amp;
-  camera.position.x = Math.sin(bob * 0.5) * amp * 0.6;
-  camera.lookAt(camera.position.x * 0.5, EYE - 0.35 + grade * 12, -12);
+  if (elevTable) { elevNow = elevAt(travelled); targetGrade = Math.max(-0.3, Math.min(0.5, profGrade(travelled + 10) / 100 * HILL_GAIN)); }
+  // No camera bob (user 2026-11-26): the view glides, level.
+  camera.position.y = EYE;
+  camera.position.x = 0;
+  camYaw += (roadHeading(travelled + 4) - camYaw) * Math.min(1, dt * 4);
+  camera.lookAt(12 * Math.sin(camYaw), EYE - 0.35 + grade * 12, -12 * Math.cos(camYaw));
   const v = (travelled / B.tile) % 1;
-  for (const t of groundMaps) t.offset.y = v;
+  const vx = ((windPath(travelled) - windPath(0)) / B.tile) % 1; // the road sways sideways, and the world with it
+  for (const t of groundMaps) { t.offset.y = v; t.offset.x = vx; }
   if (sea) sea.userData.surf.material.opacity = 0.4 + 0.2 * Math.sin(now / 900);
+  refreshPads();
+  groundU.uTravelled.value = travelled; groundU.uWindNow.value = windPath(travelled);
   if (frames++ % 2 === 0) updateGround();
   if (frames % 15 === 0) drawMap();
   updateProps();
   updateTown();
   updateClumps();
+  updateHedges();
   updatePrecip(dt);
   updateSun();
   skyUniforms.uTime.value = now / 1000;
@@ -1421,6 +1750,7 @@ function tick(now) {
   checkSpeed(now);
   requestAnimationFrame(tick);
 }
+refreshPads();
 updateGround();
 drawMap();
 console.log("world ready: " + LAND + ", " + TIME + ", " + WEATHER + ", " + props.length + " trees, " + rocks.length + " rocks");

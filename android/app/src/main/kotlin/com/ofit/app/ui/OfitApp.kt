@@ -123,6 +123,7 @@ fun OfitApp(
     val heartAge by controller.heart.age.collectAsStateWithLifecycle()
     val heartMaxHr by controller.heart.maxHr.collectAsStateWithLifecycle()
     val heartWeight by controller.heart.weightKg.collectAsStateWithLifecycle()
+    val heartFtp by controller.heart.ftpWatts.collectAsStateWithLifecycle()
     val heartSex by controller.heart.sex.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -184,6 +185,11 @@ fun OfitApp(
             AppScreen.Legal -> onNavigate(AppScreen.Home)
             AppScreen.QuickStart -> onNavigate(AppScreen.Home)
             is AppScreen.Trails -> onNavigate(AppScreen.Home)
+            AppScreen.BikeSimulator -> onNavigate(AppScreen.Workouts)
+            AppScreen.Rides -> onNavigate(AppScreen.Home)
+            is AppScreen.Ride -> onNavigate(if (screen.land != null) AppScreen.RideTrails else AppScreen.Workouts)
+            AppScreen.RideTrails -> onNavigate(AppScreen.Workouts)
+            AppScreen.RideVideos -> onNavigate(AppScreen.Workouts)
             AppScreen.AiKey -> onNavigate(AppScreen.Home)
             AppScreen.Profiles -> onNavigate(AppScreen.Home)
             AppScreen.Browse -> onNavigate(AppScreen.Home)
@@ -252,7 +258,7 @@ fun OfitApp(
     }
     androidx.compose.material3.ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = screen !is AppScreen.Run, // no edge swipe over the workout controls
+        gesturesEnabled = screen !is AppScreen.Run && screen !is AppScreen.Ride, // no edge swipe over the workout controls
         drawerContent = {
             if (menuAllowed) {
                 AppDrawerContent(
@@ -352,8 +358,49 @@ fun OfitApp(
                 onBack = { onNavigate(AppScreen.Home) },
             )
 
+            AppScreen.Rides -> com.ofit.app.workout.RidesScreen(
+                ftpWatts = heartFtp,
+                onPick = { program -> onNavigate(AppScreen.Ride(program)) },
+                onVirtual = { onNavigate(AppScreen.RideTrails) },
+                onVideos = { onNavigate(AppScreen.RideVideos) },
+                onRun = { onNavigate(AppScreen.Workouts) },
+                onSimulator = { onNavigate(AppScreen.BikeSimulator) },
+                onBack = { onNavigate(AppScreen.Home) },
+            )
+
+            is AppScreen.Ride -> com.ofit.app.workout.RideScreen(
+                program = screen.program,
+                ftpWatts = heartFtp,
+                weightKg = heartWeight,
+                heartRate = heartRate,
+                onSaveFtp = { controller.heart.setFtpWatts(it) },
+                land = screen.land,
+                onBack = { onNavigate(if (screen.youtubeId != null) AppScreen.RideVideos else if (screen.land != null) AppScreen.RideTrails else AppScreen.Workouts) },
+                youtubeId = screen.youtubeId,
+            )
+
+            AppScreen.RideVideos -> com.ofit.app.workout.RideVideosScreen(
+                ftpWatts = heartFtp,
+                onGo = { video, program -> onNavigate(AppScreen.Ride(program, youtubeId = video)) },
+                onBack = { onNavigate(AppScreen.Workouts) },
+            )
+
+            AppScreen.RideTrails -> com.ofit.app.workout.RideTrailsScreen(
+                ftpWatts = heartFtp,
+                onRun = { onNavigate(AppScreen.Trails()) },
+                onGo = { trail, program -> onNavigate(AppScreen.Ride(program, land = trail.key)) },
+                onBack = { onNavigate(AppScreen.Workouts) },
+            )
+
+            AppScreen.BikeSimulator -> com.ofit.app.workout.BikeSimulatorScreen(
+                ftpWatts = heartFtp,
+                weightKg = heartWeight,
+                onBack = { onNavigate(AppScreen.Workouts) },
+            )
+
             is AppScreen.Trails -> com.ofit.app.workout.TrailsScreen(
                 initialKey = screen.key,
+                onRide = { onNavigate(AppScreen.RideTrails) },
                 limits = limits,
                 onGo = { trail, program ->
                     // A one-off like Quick start; History still records it when run.
@@ -390,6 +437,7 @@ fun OfitApp(
                     ageYears = heartAge,
                     maxHr = heartMaxHr,
                     weightKg = heartWeight,
+                    ftpWatts = heartFtp,
                     sex = heartSex,
                     units = units,
                 ),
@@ -397,6 +445,7 @@ fun OfitApp(
                     controller.heart.setAge(h.ageYears)
                     controller.heart.setMaxHr(h.maxHr)
                     controller.heart.setWeightKg(h.weightKg)
+                    controller.heart.setFtpWatts(h.ftpWatts)
                     controller.heart.setSex(h.sex)
                     controller.settings.setUnits(h.units)
                 },
@@ -474,6 +523,11 @@ fun OfitApp(
             )
 
             AppScreen.Workouts -> WorkoutListScreen(
+                rides = com.ofit.protocol.RideWorkouts.all,
+                onPickRide = { program -> onNavigate(AppScreen.Ride(program)) },
+                onVirtualRoutes = { onNavigate(AppScreen.Trails()) },
+                onVideoRides = { onNavigate(AppScreen.RideVideos) },
+                onSimulator = { onNavigate(AppScreen.BikeSimulator) },
                 workouts = workouts,
                 onNew = { template ->
                     onNavigate(

@@ -64,6 +64,8 @@ fun TrailsScreen(
     onGo: (TrailProgram.Trail, WorkoutProgram) -> Unit,
     onBack: () -> Unit,
     initialKey: String? = null,
+    /** Cross over to the cycling version of this screen (Virtual rides). */
+    onRide: (() -> Unit)? = null,
 ) {
     val units = LocalUnits.current
     var key by rememberSaveable { mutableStateOf(initialKey ?: TrailProgram.TRAILS.first().key) }
@@ -107,7 +109,7 @@ fun TrailsScreen(
         val wide = maxWidth >= 840.dp
         if (wide) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.ofit.app.ui.ScreenHeader("Virtual trails", "Run through a 3D landscape, no video needed", onBack = onBack)
+                com.ofit.app.ui.ScreenHeader("Virtual routes", "Run through a 3D landscape, no video needed", onBack = onBack) { onRide?.let { RunRideSwitch(false, {}, it) } }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     // The landscapes: four to a row, as many rows as fit.
                     Column(Modifier.weight(1.6f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -126,7 +128,7 @@ fun TrailsScreen(
             }
         } else {
             Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                com.ofit.app.ui.ScreenHeader("Virtual trails", "Run through a 3D landscape, no video needed", onBack = onBack)
+                com.ofit.app.ui.ScreenHeader("Virtual routes", "Run through a 3D landscape, no video needed", onBack = onBack) { onRide?.let { RunRideSwitch(false, {}, it) } }
                 TrailProgram.TRAILS.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { t -> TrailCard(t, selected = t.key == key, onClick = { key = t.key }, modifier = Modifier.weight(1f)) }
@@ -145,7 +147,7 @@ fun TrailsScreen(
 /** A labelled row of square choices. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Group(title: String, content: @Composable () -> Unit) {
+internal fun Group(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.labelMedium, color = Color(0x99FFFFFF))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
@@ -195,7 +197,7 @@ private fun GoBar(
 
 /** A square choice: a big line and a small one under it. */
 @Composable
-private fun Square(big: String, small: String, on: Boolean, size: Dp, onClick: () -> Unit) {
+internal fun Square(big: String, small: String, on: Boolean, size: Dp, onClick: () -> Unit) {
     val ink = if (on) Color(0xFF111111) else Color.White
     Column(
         Modifier

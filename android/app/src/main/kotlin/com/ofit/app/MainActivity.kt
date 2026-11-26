@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The tablet sits on a console and is watched, not touched: never dim or sleep while the app is open.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyDemoExtra(intent)
 
         // Go straight back to the treadmill used last time, with no scan or tap.
@@ -90,7 +92,7 @@ class MainActivity : ComponentActivity() {
             // Re-applied on every screen change: the workout screen always hides the bars, and a
             // dialog or the keyboard can bring them back.
             androidx.compose.runtime.LaunchedEffect(fullscreen, screen) {
-                applyFullscreen(fullscreen || screen is AppScreen.Run)
+                applyFullscreen(fullscreen || (screen is AppScreen.Run || screen is AppScreen.Ride))
             }
             OfitTheme(accent = profile.accent) {
                 OfitApp(
@@ -127,7 +129,7 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // Coming back from another app or a system dialog shows the bars again; hide them.
-        if (hasFocus && (controller.settings.fullscreen.value || screen is AppScreen.Run)) {
+        if (hasFocus && (controller.settings.fullscreen.value || (screen is AppScreen.Run || screen is AppScreen.Ride))) {
             applyFullscreen(true)
         }
     }

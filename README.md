@@ -1,6 +1,6 @@
 # OpenFit
 
-**Free, open-source treadmill control for Android tablets.** Run scenic video workouts, training plans
+**Free, open-source treadmill (and, soon, bike) control for Android tablets.** Run scenic video workouts, training plans
 and your own programs on a compatible treadmill over Bluetooth, with a virtual coach, heart-rate zones
 and no subscription, no account and no ads.
 
@@ -10,22 +10,31 @@ and no subscription, no account and no ads.
 >
 > 💬 **Community:** questions, workouts and ideas on [r/OpenFitHome](https://www.reddit.com/r/OpenFitHome).
 
-## What's new
+## What's new in 0.4.0
 
-- **Virtual trails.** No video needed: run through a 3D landscape (forest, pine forest, mountain pass,
-  autumn woods, meadow, farm fields, heather moor, desert, coast path or old town) at the time of day and
-  in the weather you pick, with hills that suit the landscape, a trail map and the coach alongside. The
-  cool-down carries on along the same trail.
-- **Change the scenery as you run.** A scenery button beside the coach button switches the landscape,
-  time of day and weather without leaving the workout. Pick a trail, length, effort, time and weather
-  on one screen, play any starter workout straight from Home, and see the speed and incline profile in
-  No treadmill mode too.
-- **Cool-down inside the video.** A video workout's last ten minutes are its cool-down, and ending
-  early carries the cool-down on in the video instead of switching to a drawn path.
-- **GPX routes on the map.** A workout made from a GPX file shows its real route on the trail map.
-- **Updates you approve.** OpenFit checks for a new version and asks first, never during a workout.
-- **Coach.** Its own volume and mute, captions you can turn on or off, natural voices, names, and saved
-  coaches to pick from.
+- **Cycling (simulated bike).** Ride structured workouts (endurance, tempo, sweet spot, threshold,
+  VO2 max, over-unders and more) as a share of your FTP, with power zones, cadence, resistance and
+  incline cards, independent graphs for each, and a cyclist coach on a road bike. A real bike comes
+  later; until then the **Bike simulator** lets you try everything. It is a made-up bike, so nothing
+  is sent to a machine.
+- **Virtual routes for runs and rides.** Twelve 3D landscapes, now with Tuscan hills and a tropical
+  jungle: new trees, bushes, houses, sidewalks and ground textures, a sun and a moon, real hills and
+  turns in the road, and a map that follows the road. Pick one for a run or a ride.
+- **Video rides.** Ride along with a real cycling video on YouTube with your power targets over it, or
+  paste your own link.
+- **One Workouts screen.** Runs and rides in one list, with Run and Ride filters, search, sort and
+  effort filters. The ride screen has the same controls as the run screen, including the coach and
+  sound menus.
+- **Coach designer** now has bike and helmet colours.
+- The screen no longer dims while the app is open.
+
+### Earlier (0.3.0)
+
+- **Virtual trails.** No video needed: run through a 3D landscape at the time of day and in the weather
+  you pick, with hills that suit the landscape, a trail map and the coach alongside.
+- **Change the scenery as you run** with the scenery button beside the coach button.
+- **Cool-down inside the video**, GPX routes on the trail map, updates you approve, and coach volume,
+  captions, voices and saved coaches.
 
 OpenFit talks to the treadmill console over Bluetooth Low Energy, runs speed-and-incline workouts
 (including ones made from YouTube scenery videos), and shows a full-screen workout display over the
@@ -38,9 +47,10 @@ may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
 - **Scenic video runs.** Any YouTube walking or running video becomes a workout: AI reads the video's
   pace and hills and builds the speed and incline steps. "Match my speed" plays the video faster or
   slower with the belt, and a 3-2-1 countdown starts it together.
-- **Virtual trails.** Ten 3D landscapes to run through without a video, each with its own trees,
-  ground and sky, from morning to night and from clear to snow. Hills follow the workout's incline and
-  the trail moves at your speed.
+- **Virtual routes.** Twelve 3D landscapes to run or ride through without a video, each with its own
+  trees, ground and sky, from morning to night and from clear to snow. Hills follow the workout's incline
+  and the route moves at your speed.
+- **Cycling.** Power-based ride workouts, video rides and a bike simulator, with a cyclist coach.
 - **Virtual coach.** A 3D runner on screen paces you, checks in every minute, calls out changes and tells
   you about the place you're running through. Design your own in the coach designer.
 - **Training plans.** Walking habit, Walk to run, Hill strength, and 5K, 10K, half-marathon and marathon

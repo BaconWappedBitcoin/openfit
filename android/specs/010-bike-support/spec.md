@@ -40,3 +40,37 @@ Requested 2026-11-25 by a community user: "NordicTrack S15i bike and adding bike
 
 A bike is a machine too: nothing is written until a workout the user started, limits are checked first,
 and a stop is always one tap away (FTMS `stop`/`pause`).
+
+
+## Cycling first (decided 2026-11-26)
+
+Order changed: build everything a cyclist sees and hears first, driven by a **simulated bike**, so that
+real bike support (FTMS) plugs into a finished experience instead of the other way round. Nobody on
+this project has a bike yet, so every step below is testable without one.
+
+**Done (protocol, tested):** `PowerZones` (seven zones as a share of FTP, FTP from a 20-minute test),
+`RideStats` (average, max and normalized power, kilojoules and kcal, cadence, time in zone, IF and TSS,
+W/kg), `CyclingCoachTalk` (cadence, power, climbing, standing, fuelling and block-change cues, shuffled so
+nothing repeats), `RidePhysics` (power and gradient to speed, for 3D rides and a simulated bike).
+
+**The cyclist's HUD (design):**
+- Two cards the same fixed size as the treadmill's, so no button moves: **POWER** (watts big, zone colour
+  and number, % of FTP, a 3-second average) and **CADENCE** (rpm, with the target band shown). A
+  **RESISTANCE** card with + and - and hard caps replaces them when the bike takes resistance targets.
+- Top bar tiles: speed, distance, heart rate, kcal/kJ, average power, W/kg. Grade (+4 %) when riding a route.
+- The chart shows the target (power or resistance) as steps and the rider's actual power as a line, with
+  the power zones as coloured bands; the cool-down is the last ten minutes, as for videos.
+- Summary: average / normalized / max power, kJ, average cadence, time in each zone, IF and TSS.
+
+**The cycling coach:** voice and captions done (`CyclingCoachTalk`). The 3D coach becomes a cyclist seen
+from behind on a road bike: a bike built in code, legs turning with the cadence, seated or standing as the
+step says, a helmet in place of hair, kit colours from the designer (a "Ride" tab: bike colour, helmet).
+
+**Bike workouts:** a ride step is a duration plus a target (power as % of FTP or watts, or a resistance
+level), an optional cadence, an optional grade and seated/standing. Builders: endurance, tempo, sweet
+spot, threshold and VO2 intervals, climbs, pyramids, a 20-minute FTP test and a ramp test; training plans
+for them. A rider profile gets FTP and weight (weight is used for W/kg).
+
+**Build order:** machine kind and rider profile -> simulated bike -> ride steps and builders -> cyclist HUD
+and summary -> cyclist avatar and designer tab -> 3D rides on a bike (speed from power) -> FTMS client,
+read-only first (see the plan above) -> control.

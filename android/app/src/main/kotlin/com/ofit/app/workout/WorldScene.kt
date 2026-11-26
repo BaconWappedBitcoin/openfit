@@ -44,6 +44,10 @@ fun WorldScene(
     miles: Boolean = false,
     /** A GPX workout's real route outline ("x,y;x,y", see GpxRoute.outline) for the map, or null. */
     route: String? = null,
+    /** Put the trail map in the very corner (the ride screen has no side card there). */
+    mapCorner: Boolean = false,
+    /** The workout's incline plan ([RoadProfile]) so the road really climbs and falls ahead; null tilts the whole view instead. */
+    profile: String? = null,
 ) {
     val webView = remember { arrayOfNulls<WebView>(1) }
     val currentSpeed by rememberUpdatedState(speedKph)
@@ -109,6 +113,8 @@ fun WorldScene(
                                 HOST + "index.html?seed=$seed&land=${look.land}&time=${look.time}&weather=${look.weather}" +
                                     "&dist=${distanceMeters.toInt()}&units=${if (miles) "mi" else "km"}&at=${covered.toInt()}" +
                                     (route?.let { "&route=" + android.net.Uri.encode(it) } ?: "") +
+                                    (if (mapCorner) "&mapcorner=1" else "") +
+                                    (profile?.let { "&prof=" + android.net.Uri.encode(it) } ?: "") +
                                     // Developer only (debug builds): effect overrides for tuning, e.g. "sh0,pr1".
                                     debugEffects(context),
                             )

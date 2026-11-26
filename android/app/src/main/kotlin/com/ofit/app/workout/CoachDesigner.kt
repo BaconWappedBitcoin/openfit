@@ -153,6 +153,7 @@ fun CoachDesigner(
 ) {
     val theme = MaterialTheme.colorScheme.primary.toArgb() and 0xFFFFFF
     var preview by remember { mutableStateOf(8.0) } // km/h: a jog
+    var onBike by remember { mutableStateOf(false) } // show the coach on her bike (the bike and helmet colours)
     Row(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // Preview: the coach running on a simple path, at a walk, jog or run.
         Box(
@@ -167,6 +168,7 @@ fun CoachDesigner(
                 look = look,
                 speedKph = { preview },
                 running = { true },
+                ride = if (onBike) RideFeed(cadenceRpm = { 85.0 }, standing = { false }, riding = { true }, bikeColour = look.bikeColour) else null,
                 modifier = Modifier.size(width = 420.dp, height = 532.dp).padding(bottom = 40.dp),
             )
             Row(
@@ -174,8 +176,9 @@ fun CoachDesigner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf("Walk" to 4.8, "Jog" to 8.0, "Run" to 12.0).forEach { (label, kph) ->
-                    FilterChip(selected = preview == kph, onClick = { preview = kph }, label = { Text(label) })
+                    FilterChip(selected = !onBike && preview == kph, onClick = { onBike = false; preview = kph }, label = { Text(label) })
                 }
+                FilterChip(selected = onBike, onClick = { onBike = true }, label = { Text("Bike") })
             }
         }
         // Choices.
@@ -278,6 +281,14 @@ fun CoachDesigner(
                     }
                     Section("Hair") {
                         Swatches(colours = CoachLook.HAIR_COLOURS, selected = look.hair, onPick = { onLook(look.copy(hair = it)) })
+                    }
+                    Section("Bike and helmet") {
+                        Swatches(
+                            colours = CoachLook.BIKE_COLOURS,
+                            selected = look.bikeColour,
+                            onPick = { onLook(look.copy(bike = it)) },
+                        )
+                        Text("The cyclist coach's frame, with her helmet to match.", fontSize = 12.sp, color = Color(0x99FFFFFF))
                     }
                     OutlinedButton(onClick = { onLook(CoachLook()) }) { Text("Reset to the standard look") }
                 }

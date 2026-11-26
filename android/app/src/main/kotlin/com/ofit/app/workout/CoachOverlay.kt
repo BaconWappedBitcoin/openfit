@@ -200,6 +200,14 @@ internal fun captionMillis(line: String): Long {
 }
 
 
+/** Cyclist mode for [CoachFigure] (cyclist support, 2026-11-26): the coach rides a road bike, posed from these. */
+class RideFeed(
+    val cadenceRpm: () -> Double,
+    val standing: () -> Boolean,
+    val riding: () -> Boolean,
+    val bikeColour: Int = 0xD32F2F,
+)
+
 /**
  * The 3D coach on its own:a WebView with the coach page, dressed in [look], told the speed, whether
  * to run, and the stride pace twice a second. Used over the workout video and in the coach designer.
@@ -214,24 +222,30 @@ fun CoachFigure(
     running: () -> Boolean,
     pace: () -> Float = { 1f },
     modifier: Modifier = Modifier,
+    /** Non-null: the coach is a cyclist on a bike, fed cadence and speed, instead of a runner. */
+    ride: RideFeed? = null,
 ) {
     if (choice == CoachChoice.OFF) return
     val webView = remember { arrayOfNulls<WebView>(1) }
+    val currentRide by rememberUpdatedState(ride)
     val theme = androidx.compose.material3.MaterialTheme.colorScheme.primary.toArgb() and 0xFFFFFF
     val currentSpeed by rememberUpdatedState(speedKph)
     val currentRunning by rememberUpdatedState(running)
     val currentPace by rememberUpdatedState(pace)
-    LaunchedEffect(choice, look) {
+    LaunchedEffect(choice, look, ride != null) {
         while (true) {
-            webView[0]?.evaluateJavascript(
-                "window.ofitCoach && window.ofitCoach(${currentSpeed()}, ${currentRunning()}, ${currentPace()})",
-                null,
-            )
-            delay(500)
+            val r = currentRide
+            val script = if (r != null) {
+                "window.ofitRide && window.ofitRide(${r.cadenceRpm()}, ${currentSpeed()}, ${r.standing()}, ${r.riding()})"
+            } else {
+                "window.ofitCoach && window.ofitCoach(${currentSpeed()}, ${currentRunning()}, ${currentPace()})"
+            }
+            webView[0]?.evaluateJavascript(script, null)
+            delay(if (r != null) 250 else 500)
         }
     }
     // The WebView sits in a FrameLayout: on its own inside Compose it was never drawn (seen 2026-11-24).
-    androidx.compose.runtime.key(choice, look) {
+    androidx.compose.runtime.key(choice, look, ride != null) {
         AndroidView(
             factory = { context ->
                 android.widget.FrameLayout(context).apply { addView(WebView(context).also { view ->
@@ -270,7 +284,8 @@ fun CoachFigure(
                             }.getOrNull()
                         }
                     }
-                    view.loadUrl(HOST + "index.html?who=" + (if (choice == CoachChoice.MALE) "male" else "female") + look.query(theme))
+                    view.loadUrl(HOST + "index.html?who=" + (if (choice == CoachChoice.MALE) "male" else "female") + look.query(theme) +
+                        (ride?.let { "&ride=1&bike=" + "%06x".format(it.bikeColour and 0xFFFFFF) + "&helmet=" + "%06x".format(it.bikeColour and 0xFFFFFF) } ?: ""))
                 }, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)) }
             },
             onRelease = { frame ->

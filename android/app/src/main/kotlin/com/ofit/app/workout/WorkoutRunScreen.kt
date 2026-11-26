@@ -349,7 +349,7 @@ fun WorkoutRunScreen(
         onDispose {
             // The bars are not shown again here: MainActivity sets them for the next screen from
             // the user's fullscreen setting.
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // The screen stays awake for the whole app now (MainActivity), so the flag stays set.
         }
     }
 
@@ -414,6 +414,7 @@ fun WorkoutRunScreen(
                 // with the coach (user report 2026-11-25); unlike a video it has no timeline to hold.
                 running = { snapshot.state == WorkoutEngineState.RUNNING || snapshot.isCoolingDown },
                 seed = (saved.id.hashCode() and 0x7fff) + 1,
+                profile = remember(saved.program) { RoadProfile.forRun(saved.program.steps) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -840,11 +841,14 @@ private fun IntensityPicker(
 
 /** Landscape, time of day and weather for the 3D trail, as rows of chips; "Surprise me" on each. */
 @Composable
-private fun SceneryPicker(
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal fun SceneryPicker(
     choices: WorldLook,
     showing: WorldLook,
     onChoices: (WorldLook) -> Unit,
     modifier: Modifier = Modifier,
+    /** Wrap the choices onto more lines so every one is visible, instead of scrolling sideways. */
+    wrap: Boolean = false,
 ) {
     androidx.compose.foundation.layout.Column(
         modifier
@@ -862,11 +866,8 @@ private fun SceneryPicker(
         )
         @Composable
         fun row(list: List<Pair<String, String>>, picked: String, onPick: (String) -> Unit) {
-            // Each row scrolls sideways when it is wider than the space between the side cards.
-            androidx.compose.foundation.layout.Row(
-                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-            ) {
+            // Each row scrolls sideways when it is wider than the space between the side cards, or wraps.
+            val chips: @Composable () -> Unit = {
                 (listOf(WorldLook.SURPRISE to "Surprise me") + list).forEach { (key, label) ->
                     androidx.compose.material3.FilterChip(
                         selected = picked == key,
@@ -875,6 +876,16 @@ private fun SceneryPicker(
                         shape = RoundedCornerShape(50),
                     )
                 }
+            }
+            if (wrap) {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) { chips() }
+            } else {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) { chips() }
             }
         }
         row(WorldLook.LANDS, choices.land) { onChoices(choices.copy(land = it)) }

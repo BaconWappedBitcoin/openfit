@@ -19,7 +19,7 @@ class TrailProgramTest {
         fun maxIncline(key: String) = TrailProgram.program(TrailProgram.trail(key), 45, TrailProgram.Effort.RUN).steps.maxOf { it.inclinePercent }
         assertTrue(maxIncline("mountains") > maxIncline("meadow"))
         assertTrue(maxIncline("town") <= 3.0)
-        assertEquals(10, TrailProgram.TRAILS.size)
+        assertEquals(12, TrailProgram.TRAILS.size)
         TrailProgram.TRAILS.forEach { t ->
             val steps = TrailProgram.program(t, 40, TrailProgram.Effort.WALK).steps
             assertTrue(steps.all { it.inclinePercent in 0.0..t.maxIncline }, t.key)

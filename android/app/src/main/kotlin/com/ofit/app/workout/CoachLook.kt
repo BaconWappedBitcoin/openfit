@@ -14,6 +14,8 @@ data class CoachLook(
     val bottom: Int? = null,
     val skin: Int = SKIN_TONES[2],
     val hair: Int = HAIR_COLOURS[0],
+    /** The cyclist coach's bike frame, and her helmet to match (user 2026-11-26); null is the standard red. */
+    val bike: Int? = null,
 ) {
     enum class Style(val key: String, val label: String) {
         RACE("race", "Race kit"),
@@ -41,6 +43,9 @@ data class CoachLook(
         append("&hair=").append(hex(hair))
     }
 
+    /** The bike and helmet colour. */
+    val bikeColour: Int get() = bike ?: DEFAULT_BIKE
+
     companion object {
         private const val PREFS = "ofit_videos"
         val SKIN_TONES = listOf(0xF3D3BD, 0xE0AC8A, 0xC68C6A, 0xA0694B, 0x7A4B32, 0x4E3022)
@@ -48,6 +53,11 @@ data class CoachLook(
         val CLOTH_COLOURS = listOf(
             0xF4F4F4, 0x24272E, 0xE53935, 0xFB8C00, 0xFDD835, 0x43A047,
             0x1E88E5, 0x3949AB, 0x8E24AA, 0xEC407A, 0x00ACC1, 0x6D4C41,
+        )
+
+        const val DEFAULT_BIKE = 0xD32F2F
+        val BIKE_COLOURS = listOf(
+            0xD32F2F, 0xFB8C00, 0xFDD835, 0x43A047, 0x00897B, 0x1E88E5, 0x3949AB, 0x8E24AA, 0xEC407A, 0x24272E, 0xF4F4F4, 0x90A4AE,
         )
 
         fun hex(rgb: Int) = String.format("%06x", rgb and 0xFFFFFF)
@@ -82,6 +92,7 @@ data class CoachLook(
                 bottom = colour("coach_bottom"),
                 skin = colour("coach_skin") ?: SKIN_TONES[2],
                 hair = colour("coach_hair") ?: HAIR_COLOURS[0],
+                bike = colour("coach_bike"),
             )
         }
 
@@ -92,6 +103,7 @@ data class CoachLook(
                 if (look.bottom == null) remove("coach_bottom") else putInt("coach_bottom", look.bottom)
                 putInt("coach_skin", look.skin)
                 putInt("coach_hair", look.hair)
+                if (look.bike == null) remove("coach_bike") else putInt("coach_bike", look.bike)
             }.apply()
         }
 

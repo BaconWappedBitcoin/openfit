@@ -56,6 +56,8 @@ data class HealthDetails(
     val ageYears: Int? = null,
     val maxHr: Int? = null,
     val weightKg: Double? = null,
+    /** Cycling: functional threshold power, watts. */
+    val ftpWatts: Int? = null,
     val sex: com.ofit.protocol.Sex? = null,
     val units: com.ofit.protocol.UnitSystem = com.ofit.protocol.UnitSystem.METRIC,
 )

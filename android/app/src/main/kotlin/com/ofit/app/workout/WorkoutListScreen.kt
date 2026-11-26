@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -76,6 +77,12 @@ fun WorkoutListScreen(
     onEdit: (SavedWorkout) -> Unit,
     onDelete: (SavedWorkout) -> Unit,
     onRun: (SavedWorkout) -> Unit,
+    /** The ride workouts, shown with the runs and filterable by sport (user 2026-11-26). */
+    rides: List<com.ofit.protocol.RideProgram> = emptyList(),
+    onPickRide: (com.ofit.protocol.RideProgram) -> Unit = {},
+    onVirtualRoutes: (() -> Unit)? = null,
+    onVideoRides: (() -> Unit)? = null,
+    onSimulator: (() -> Unit)? = null,
     onFindVideo: () -> Unit,
     onLibrary: () -> Unit,
     onShare: (SavedWorkout) -> Unit,
@@ -84,6 +91,8 @@ fun WorkoutListScreen(
     youtubeIdFor: (String) -> String? = { null },
     onDuplicate: (SavedWorkout) -> Unit = {},
 ) {
+    var sport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(lastSport) }
+    var ridesMenu by remember { mutableStateOf(false) }
     var confirmShare by remember { mutableStateOf<SavedWorkout?>(null) }
     var choosingTemplate by remember { mutableStateOf(false) }
     // P6: a GPX route file becomes an incline workout, opened in the editor to set the pace.
@@ -179,6 +188,27 @@ fun WorkoutListScreen(
             dismissButton = { TextButton(onClick = { confirmShare = null }) { Text("Cancel") } },
         )
     }
+    if (ridesMenu) {
+        AlertDialog(
+            onDismissRequest = { ridesMenu = false },
+            title = { Text("Routes and rides") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOfNotNull(
+                        onVirtualRoutes?.let { Triple("Virtual routes", "3D landscapes to run or ride through", it) },
+                        onVideoRides?.let { Triple("Video rides", "Ride along with a cycling video, power targets over it", it) },
+                        onSimulator?.let { Triple("Bike simulator", "A made-up bike to try the screens", it) },
+                    ).forEach { (t, d, go) ->
+                        Card(Modifier.fillMaxWidth().clickable { ridesMenu = false; go() }, shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.padding(12.dp)) { Text(t, fontWeight = FontWeight.Bold); Text(d, style = MaterialTheme.typography.bodySmall, color = Muted) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { ridesMenu = false }) { Text("Close") } },
+        )
+    }
     confirmDelete?.let { saved ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -191,7 +221,7 @@ fun WorkoutListScreen(
         )
     }
 
-    val shown = workouts
+    val shownRuns = if (sport == "Ride") emptyList() else workouts
         .filter { query.isBlank() || it.program.name.contains(query.trim(), ignoreCase = true) }
         .filter {
             when (filter) {
@@ -203,14 +233,26 @@ fun WorkoutListScreen(
             }
         }
         .filter { com.ofit.protocol.WorkoutRating.of(it.program).matches(levelFilter, kindFilter) }
-        .let { list ->
-            when (sort) {
-                "Name" -> list.sortedBy { it.program.name.lowercase() }
-                "Shortest" -> list.sortedBy { it.program.totalDurationSeconds }
-                "Longest" -> list.sortedByDescending { it.program.totalDurationSeconds }
-                else -> list.sortedByDescending { it.updatedAtMillis }
+    val shownRides = if (sport == "Run" || filter == "With video" || filter == "Favourites" || kindFilter != KIND_FILTERS[0]) emptyList() else rides
+        .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+        .filter {
+            when (filter) {
+                "Under 20 min" -> it.totalDurationSeconds < 20 * 60
+                "40 min +" -> it.totalDurationSeconds >= 40 * 60
+                else -> true
             }
         }
+        .filter { levelFilter == LEVEL_FILTERS[0] || levelFilter == rideLevel(it) }
+    val shown: List<Any> = (shownRuns + shownRides).let { list ->
+        fun nameOf(x: Any) = (if (x is SavedWorkout) x.program.name else (x as com.ofit.protocol.RideProgram).name).lowercase()
+        fun secs(x: Any) = if (x is SavedWorkout) x.program.totalDurationSeconds else (x as com.ofit.protocol.RideProgram).totalDurationSeconds
+        when (sort) {
+            "Name" -> list.sortedBy { nameOf(it) }
+            "Shortest" -> list.sortedBy { secs(it) }
+            "Longest" -> list.sortedByDescending { secs(it) }
+            else -> list.sortedByDescending { (it as? SavedWorkout)?.updatedAtMillis ?: Long.MIN_VALUE }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -222,8 +264,8 @@ fun WorkoutListScreen(
     ) {
         // Header: title, count and the main actions, kept compact.
         com.ofit.app.ui.ScreenHeader(
-            "My workouts",
-            "${workouts.size} saved · ${formatClock(workouts.sumOf { it.program.totalDurationSeconds })} in all",
+            "Workouts",
+            "${workouts.size} runs · ${rides.size} rides",
             onBack = onBack,
         ) {
             Button(onClick = { choosingTemplate = true }) {
@@ -240,6 +282,11 @@ fun WorkoutListScreen(
                 Icon(Icons.Filled.Public, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Community")
+            }
+            if (onVirtualRoutes != null) OutlinedButton(onClick = { ridesMenu = true }) {
+                Icon(Icons.Filled.Terrain, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Routes")
             }
         }
 
@@ -274,8 +321,12 @@ fun WorkoutListScreen(
                 )
             }
         }
-        // Effort and type.
+        // Sport, effort and type.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("All", "Run", "Ride").forEach { option ->
+                androidx.compose.material3.FilterChip(selected = sport == option, onClick = { sport = option; lastSport = option }, label = { Text(option) })
+            }
+            Spacer(Modifier.width(14.dp))
             LEVEL_FILTERS.forEach { option ->
                 androidx.compose.material3.FilterChip(selected = levelFilter == option, onClick = { levelFilter = option }, label = { Text(option) })
             }
@@ -285,7 +336,7 @@ fun WorkoutListScreen(
             }
         }
 
-        if (workouts.isEmpty()) {
+        if (workouts.isEmpty() && sport == "Run") {
             Column(
                 Modifier.fillMaxWidth().padding(top = 48.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -311,7 +362,9 @@ fun WorkoutListScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            gridItems(shown, key = { it.id }) { saved ->
+            gridItems(shown, key = { if (it is SavedWorkout) it.id else "ride:" + (it as com.ofit.protocol.RideProgram).name }) { item ->
+                if (item is com.ofit.protocol.RideProgram) { RideCard(item, Modifier.fillMaxWidth()) { onPickRide(item) }; return@gridItems }
+                val saved = item as SavedWorkout
                 WorkoutCard(
                     saved = saved,
                     videoId = youtubeIdFor(saved.id),
@@ -328,6 +381,11 @@ fun WorkoutListScreen(
         }
     }
 }
+
+private var lastSport = "All"
+
+/** A ride's effort as the same Easy / Medium / Hard words the runs use. */
+private fun rideLevel(r: com.ofit.protocol.RideProgram): String = LEVEL_FILTERS.getOrElse(when { r.hardestPercent < 80 -> 1; r.hardestPercent < 100 -> 2; else -> 3 }) { LEVEL_FILTERS[0] }
 
 private val Danger = Color(0xFFF87171)
 private val Muted = Color(0x99FFFFFF)

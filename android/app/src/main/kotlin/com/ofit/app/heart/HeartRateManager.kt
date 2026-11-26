@@ -60,6 +60,7 @@ class HeartRateManager(
         _age.value = prefs.getInt(KEY_AGE, 0).takeIf { it > 0 }
         _coachLevel.value = com.ofit.protocol.HeartRateCoach.Aggressiveness.fromName(prefs.getString(KEY_COACH_LEVEL, null))
         _weightKg.value = prefs.getFloat(KEY_WEIGHT_KG, 0f).toDouble().takeIf { it > 0 }
+        _ftpWatts.value = prefs.getInt(KEY_FTP_WATTS, 0).takeIf { it > 0 }
         _sex.value = prefs.getString(KEY_SEX, null)?.let { runCatching { com.ofit.protocol.Sex.valueOf(it) }.getOrNull() }
         record.clear()
         calorieCounter.reset()
@@ -99,6 +100,17 @@ class HeartRateManager(
 
     /** Sex, for the calorie estimate (per profile); null is "not given". */
     val sex: StateFlow<com.ofit.protocol.Sex?> = _sex.asStateFlow()
+
+    private val _ftpWatts = MutableStateFlow(prefs.getInt(KEY_FTP_WATTS, 0).takeIf { it > 0 })
+
+    /** Functional threshold power in watts, for a cyclist's power zones (per profile); null if not set. */
+    val ftpWatts: StateFlow<Int?> = _ftpWatts.asStateFlow()
+
+    fun setFtpWatts(value: Int?) {
+        val v = value?.takeIf { it in 50..600 }
+        prefs.edit().putInt(KEY_FTP_WATTS, v ?: 0).apply()
+        _ftpWatts.value = v
+    }
 
     fun setWeightKg(value: Double?) {
         val v = value?.takeIf { it in 25.0..300.0 }
@@ -293,6 +305,7 @@ class HeartRateManager(
         private const val KEY_AGE = "age"
         private const val KEY_COACH_LEVEL = "coach_level"
         private const val KEY_WEIGHT_KG = "weight_kg"
+        private const val KEY_FTP_WATTS = "ftp_watts"
         private const val KEY_SEX = "sex"
         private const val TICK_MILLIS = 1_000L
         private const val SCAN_MILLIS = 20_000L

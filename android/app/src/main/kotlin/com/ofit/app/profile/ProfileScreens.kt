@@ -276,12 +276,14 @@ fun ProfileEditDialog(
         mutableStateOf(health?.weightKg?.let { "%.0f".format(if (imperial) it * 2.20462 else it) } ?: "")
     }
     var sex by remember { mutableStateOf(health?.sex) }
+    var ftpText by remember { mutableStateOf(health?.ftpWatts?.toString() ?: "") }
 
     fun currentHealth(): HealthDetails? = health?.let {
         HealthDetails(
             ageYears = ageText.toIntOrNull()?.takeIf { a -> a in 10..100 },
             maxHr = maxText.toIntOrNull()?.takeIf { m -> m in 100..230 },
             weightKg = weightText.toDoubleOrNull()?.let { w -> if (imperial) w / 2.20462 else w }?.takeIf { w -> w in 25.0..300.0 },
+            ftpWatts = ftpText.toIntOrNull()?.takeIf { f -> f in 50..600 },
             sex = sex,
             units = units,
         )
@@ -385,6 +387,16 @@ fun ProfileEditDialog(
                         "Zones use your max heart rate, or 220 minus your age. Leave anything blank to skip it. It stays on this tablet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0x99FFFFFF),
+                    )
+                    // Cycling: power zones are a share of FTP, the most you could hold for about an hour.
+                    OutlinedTextField(
+                        value = ftpText,
+                        onValueChange = { ftpText = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Cycling FTP (watts)") },
+                        supportingText = { Text("For cycling power zones. Blank if you do not cycle.") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        modifier = Modifier.width(260.dp),
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(com.ofit.protocol.Sex.FEMALE to "Female", com.ofit.protocol.Sex.MALE to "Male", null to "Not given").forEach { (option, label) ->

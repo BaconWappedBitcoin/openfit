@@ -25,6 +25,8 @@ object TrailProgram {
         Trail("desert", "Desert", "Sand, rocks and cacti under a big sky.", 4.0, 2.0),
         Trail("coast", "Coast path", "A sandy trail along the sea.", 3.0, 3.0),
         Trail("town", "Old town", "Pavements past terraced houses, lamps and street trees.", 3.0, 4.0),
+        Trail("tuscany", "Tuscan hills", "Rows of cypresses, stone farmhouses and golden hills.", 6.0, 3.5),
+        Trail("tropics", "Tropical jungle", "Palms, banana plants and bamboo over mossy boulders.", 3.0, 3.0),
     )
 
     /** How hard: a pace in km/h. */
