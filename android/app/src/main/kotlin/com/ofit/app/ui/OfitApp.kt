@@ -33,6 +33,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -1014,47 +1017,63 @@ private fun ConnectScreen(
     onConnect: (Scanner.Device) -> Unit,
     onOpenWorkouts: () -> Unit,
 ) {
+    var picking by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
-        Button(onClick = onScan, enabled = !scanning) {
-            Text(if (scanning) "Looking for the treadmill..." else "Look for the treadmill")
+        Button(onClick = { picking = true; if (!scanning) onScan() }) {
+            Text("Look for equipment")
         }
 
         Spacer(Modifier.height(12.dp))
 
-        if (devices.isEmpty()) {
-            Text(
-                text = "Turn the treadmill on and close any other fitness app that may be connected to it, then look for " +
-                    "it. Every Bluetooth device nearby is listed, so choose the one named I_TL. " +
-                    "No pairing is needed.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(devices) { device ->
-                    Card(
-                        onClick = { onConnect(device) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = device.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (device.isConsole) FontWeight.Bold else FontWeight.Normal,
-                            )
-                            Text(
-                                text = buildString {
-                                    if (device.isConsole) append("iFit console.  ")
-                                    append(device.address)
-                                    append("  signal ").append(device.rssi).append(" dBm")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+        Text(
+            text = "Turn the equipment on and close any other fitness app that may be connected to it, then look for " +
+                "it. Every Bluetooth device nearby is listed, so choose the one named I_TL. " +
+                "No pairing is needed.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (picking) {
+        // The devices found, in a popup so the list is easy to see (user 2026-11-27).
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Choose your equipment") },
+            text = {
+                Column {
+                    Text(
+                        if (scanning) "Looking for equipment… turn it on and keep it close." else "Tap Look again to search once more.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (devices.isEmpty()) Text("Nothing found yet.", style = MaterialTheme.typography.bodyMedium)
+                    LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(devices) { device ->
+                            Card(
+                                onClick = { picking = false; onConnect(device) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = device.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (device.isConsole) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            if (device.isConsole) append("iFit console.  ")
+                                            append(device.address)
+                                            append("  signal ").append(device.rssi).append(" dBm")
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
-
+            },
+            confirmButton = { TextButton(onClick = onScan, enabled = !scanning) { Text(if (scanning) "Looking…" else "Look again") } },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("Close") } },
+        )
     }
 }
 
@@ -1503,16 +1522,6 @@ private fun DevicesScreen(
                                 ) { Text("Connect now", fontWeight = FontWeight.Bold) }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("No treadmill", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Run workouts on screen only, with suggested speeds; nothing is sent to a machine.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            androidx.compose.material3.Switch(checked = noTreadmill, enabled = !demo, onCheckedChange = { controller.setNoTreadmill(it) })
-                        }
                         // The demo treadmill has no switch here (it is turned on from adb); while it is
                         // on, this lets it be turned off.
                         if (demo) {
@@ -1524,6 +1533,19 @@ private fun DevicesScreen(
                                 androidx.compose.material3.Switch(checked = true, onCheckedChange = { controller.setDemoTreadmill(false) })
                             }
                         }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Color(0xFF1C1A22)).padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("No equipment", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Run workouts on screen only, with suggested speeds; nothing is sent to any equipment.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = noTreadmill, enabled = !demo, onCheckedChange = { controller.setNoTreadmill(it) })
                 }
                 Text("Another treadmill", style = MaterialTheme.typography.titleMedium)
                 ConnectScreen(

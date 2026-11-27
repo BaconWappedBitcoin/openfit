@@ -101,10 +101,27 @@ class HeartRateMonitor(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun connect(address: String) {
         disconnect()
+        target = address
+        attempts = 0
+        open(autoConnect = false)
+    }
+
+    private var target: String? = null
+    private var attempts = 0
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * One try at the link. A watch that shares heart rate (a Fitbit Air, seen live 2026-11-27) refuses the
+     * passive "connect when seen" kind with status 135 or 133, so the first tries are direct; if they all
+     * fail it falls back to autoConnect, which Android keeps retrying by itself.
+     */
+    @SuppressLint("MissingPermission")
+    private fun open(autoConnect: Boolean) {
+        val address = target ?: return
         val device: BluetoothDevice = adapter?.getRemoteDevice(address) ?: return
         _link.value = LinkState.CONNECTING
         gatt = try {
-            device.connectGatt(context, true, callback, BluetoothDevice.TRANSPORT_LE)
+            device.connectGatt(context, autoConnect, callback, BluetoothDevice.TRANSPORT_LE)
         } catch (error: SecurityException) {
             Log.w(TAG, "no permission to connect the strap", error)
             _link.value = LinkState.IDLE
@@ -115,6 +132,8 @@ class HeartRateMonitor(private val context: Context) {
     /** Drop the link. */
     @SuppressLint("MissingPermission")
     fun disconnect() {
+        target = null
+        handler.removeCallbacksAndMessages(null)
         runCatching { gatt?.disconnect() }
         runCatching { gatt?.close() }
         gatt = null
@@ -128,11 +147,22 @@ class HeartRateMonitor(private val context: Context) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     Log.i(TAG, "strap connected, discovering")
+                    attempts = 0
                     gatt.discoverServices()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     Log.i(TAG, "strap lost (status $status); Android reconnects when it is back")
-                    if (this@HeartRateMonitor.gatt === gatt) _link.value = LinkState.LOST
+                    if (this@HeartRateMonitor.gatt !== gatt) return
+                    if (status != 0 && target != null && attempts < 4) {
+                        // Refused or timed out: close it and try again, directly, then fall back to autoConnect.
+                        attempts++
+                        runCatching { gatt.close() }
+                        this@HeartRateMonitor.gatt = null
+                        _link.value = LinkState.CONNECTING
+                        handler.postDelayed({ if (target != null) open(autoConnect = attempts >= 4) }, 1200)
+                    } else {
+                        _link.value = LinkState.LOST
+                    }
                 }
             }
         }

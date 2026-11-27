@@ -2078,7 +2078,7 @@ private fun HudBottomControls(
                 // Switching mode ends a running workout, so it is only offered before Start.
                 HudActionButton(
                     icon = if (preview) Icons.Filled.Check else Icons.Filled.Visibility,
-                    label = "No treadmill",
+                    label = "No equipment",
                     background = if (preview) Color(0x33F59E0B) else Color(0x22FFFFFF),
                     tint = if (preview) HudColors.amber else Color.White,
                     enabled = !snapshot.isActive,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,16 +67,17 @@ fun HeartRateScreen(manager: HeartRateManager, onBack: () -> Unit, embedded: Boo
     val maxHr by manager.maxHr.collectAsStateWithLifecycle()
     val age by manager.age.collectAsStateWithLifecycle()
 
+    var picking by remember { mutableStateOf(false) }
     var ageText by remember(age) { mutableStateOf(age?.toString() ?: "") }
     var maxText by remember(maxHr) { mutableStateOf(maxHr?.toString() ?: "") }
 
     // Embedded in Devices: no header of its own, just the strap side.
     Column(if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
         if (!embedded) {
-            com.ofit.app.ui.ScreenHeader("Heart-rate monitor", "Your strap, zones and Hold zone", onBack = { manager.stopScan(); onBack() })
+            com.ofit.app.ui.ScreenHeader("Heart-rate monitor", "Your monitor, zones and Hold zone", onBack = { manager.stopScan(); onBack() })
             Spacer(Modifier.height(12.dp))
         } else {
-            Text("HEART-RATE STRAP", style = MaterialTheme.typography.labelLarge, color = Color(0x99FFFFFF))
+            Text("HEART-RATE MONITOR", style = MaterialTheme.typography.labelLarge, color = Color(0x99FFFFFF))
             Spacer(Modifier.height(8.dp))
         }
 
@@ -101,9 +103,9 @@ fun HeartRateScreen(manager: HeartRateManager, onBack: () -> Unit, embedded: Boo
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (savedName == null) {
-                    Text("No strap yet", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("No monitor yet", fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Any Bluetooth heart-rate strap, or a watch that broadcasts heart rate, works. Tap Find a strap below.",
+                        "Any Bluetooth heart-rate monitor, strap, or a watch that shares heart rate, works. Tap Find a monitor below.",
                         color = Color(0xCCFFFFFF),
                     )
                 } else {
@@ -124,7 +126,7 @@ fun HeartRateScreen(manager: HeartRateManager, onBack: () -> Unit, embedded: Boo
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                     val from = when (shown.source) {
-                        HeartRateSource.STRAP -> "from the strap"
+                        HeartRateSource.STRAP -> "from the monitor"
                         HeartRateSource.CONSOLE -> "from the treadmill's grips"
                         HeartRateSource.NONE -> "no reading yet"
                     }
@@ -203,35 +205,48 @@ fun HeartRateScreen(manager: HeartRateManager, onBack: () -> Unit, embedded: Boo
         }
 
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { if (scanning) manager.stopScan() else manager.startScan() }) {
-                Text(if (scanning) "Stop looking" else "Find a strap")
-            }
-            Spacer(Modifier.width(12.dp))
-            if (scanning) Text("Looking for heart-rate straps… wear it so it wakes up.")
-        }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(devices, key = { it.address }) { device ->
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { manager.choose(device) },
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Button(onClick = { picking = true; manager.startScan() }) { Text("Find a monitor") }
+        if (picking) {
+            // The found monitors in a popup, so the list is easy to see (user 2026-11-27).
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { picking = false; manager.stopScan() },
+                title = { Text("Choose a monitor") },
+                text = {
+                    Column {
                         Text(
-                            (if (device.isHeartRate) "♥ " else "") + device.name,
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (device.isHeartRate) MaterialTheme.colorScheme.onSurface else Color(0x99FFFFFF),
-                        )
-                        Text(
-                            (if (device.isHeartRate) "heart rate · " else "other device · ") + "signal ${device.rssi} dBm",
+                            if (scanning) "Looking for heart-rate monitors… wear it so it wakes up, or start sharing heart rate on your watch."
+                            else "Tap Look again to search once more.",
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        Spacer(Modifier.height(10.dp))
+                        if (devices.isEmpty()) Text("Nothing found yet.", color = Color(0x99FFFFFF))
+                        LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(devices, key = { it.address }) { device ->
+                                Card(Modifier.fillMaxWidth().clickable { manager.choose(device); manager.stopScan(); picking = false }) {
+                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            (if (device.isHeartRate) "♥ " else "") + device.name,
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (device.isHeartRate) MaterialTheme.colorScheme.onSurface else Color(0x99FFFFFF),
+                                        )
+                                        Text(
+                                            (if (device.isHeartRate) "heart rate · " else "other device · ") + "signal ${device.rssi} dBm",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
-            }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { if (scanning) manager.stopScan() else manager.startScan() }) {
+                        Text(if (scanning) "Stop looking" else "Look again")
+                    }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { picking = false; manager.stopScan() }) { Text("Close") } },
+            )
         }
     }
 }
