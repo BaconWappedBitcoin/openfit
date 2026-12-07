@@ -287,6 +287,7 @@ class TreadmillController(context: Context) {
         const val KEY_DEMO = "demo_treadmill"
         /** No treadmill mode, kept across restarts and updates (user request 2026-11-24). */
         const val KEY_NO_TREADMILL = "no_treadmill"
+        const val KEY_SHARE_FTMS = "share_ftms"
         const val DEMO_TICK_MILLIS = 250L
         const val SAVED_ADDRESS = "address"
         const val SAVED_NAME = "name"
@@ -724,6 +725,12 @@ class TreadmillController(context: Context) {
         }
     }
 
+    /** Shares speed, incline, distance, time and heart rate with fitness apps over Bluetooth (read-only). */
+    val ftms = com.ofit.app.share.FtmsServer(appContext)
+
+    private val _shareFtms = MutableStateFlow(devicePrefs.getBoolean(KEY_SHARE_FTMS, false))
+    val shareFtms: StateFlow<Boolean> = _shareFtms.asStateFlow()
+
     init {
         // Look for an update now and then (and install it, when automatic updates are on).
         scope.launch { kotlinx.coroutines.delay(10_000); updater.checkAtStart() }
@@ -733,6 +740,31 @@ class TreadmillController(context: Context) {
         else if (devicePrefs.getBoolean(KEY_NO_TREADMILL, false)) setNoTreadmill(true)
         // A workout deleted from History is taken out of Health Connect too.
         history.onDeleted = { entry -> health.remove(entry.startedAtMillis) }
+        // Telemetry for Zwift and other fitness apps, when sharing is on.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(holder.state, heart.shown) { s, hr -> s to hr }.collect { (s, hr) ->
+                val elapsed = s.elapsedSeconds
+                val dist = s.distanceMeters
+                ftms.update(
+                    com.ofit.protocol.FtmsBroadcast.Telemetry(
+                        speedKph = s.displayedSpeedKph,
+                        averageSpeedKph = if (elapsed != null && elapsed > 0 && dist != null) dist * 3.6 / elapsed else null,
+                        inclinePercent = s.displayedInclinePercent,
+                        distanceMeters = dist,
+                        elapsedSeconds = elapsed,
+                        heartRateBpm = hr.bpm,
+                    ),
+                )
+            }
+        }
+        if (devicePrefs.getBoolean(KEY_SHARE_FTMS, false)) runCatching { ftms.start() }
+    }
+
+    /** Turn sharing with Zwift and similar apps on or off. Never gives them any control. */
+    fun setShareFtms(on: Boolean) {
+        devicePrefs.edit().putBoolean(KEY_SHARE_FTMS, on).apply()
+        _shareFtms.value = on
+        if (on) runCatching { ftms.start() } else ftms.stop()
     }
 
     /**

@@ -27,6 +27,18 @@ and no subscription, no account and no ads.
   sound menus.
 - **Coach designer** now has bike and helmet colours.
 - The screen no longer dims while the app is open.
+- **Heart-rate monitors and equipment in pop-ups.** "Find a monitor" and "Look for equipment" open a
+  list you can read at a glance. Watches that share heart rate over Bluetooth work too (tested with a
+  Fitbit Air, which needs a few connection retries; OpenFit does them for you). "No equipment" has its
+  own card on Devices.
+
+### Coming next (on `main`, not yet in a release)
+
+- **Share with Zwift and other apps.** A switch on Devices makes the tablet show up as a Bluetooth
+  treadmill ("OpenFit Treadmill") that fitness apps can pair with. It sends speed, incline, distance,
+  time and heart rate, and is **read-only**: it offers no way to set speed or incline, so nothing outside
+  OpenFit can move the belt. Checked from a phone with a Bluetooth scanner; not yet tried with Zwift
+  during a real workout. Needs the Bluetooth "advertise" permission.
 
 ### Earlier (0.3.0)
 
@@ -65,6 +77,8 @@ may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
 - History with charts, personal bests, streaks, 16 achievement badges and a monthly distance challenge.
 - Heart rate from any standard Bluetooth strap or watch, with zones, time in zone and calories.
 - Rate each workout; export TCX; send workouts to Health Connect (Fitbit, Google Fit and others).
+- Optionally share live speed, incline, distance and heart rate with Zwift and similar apps over
+  Bluetooth (read-only; see "Coming next" above).
 
 **Community**
 - A community library of shared workouts, with ratings, filters and a pre-scanned set of scenery runs.
@@ -235,3 +249,8 @@ version. See [LICENSE](LICENSE).
 
 Layout ideas for the profile picker and the browse screen were taken from
 [NuvioMobile](https://github.com/NuvioMedia/NuvioMobile) (GPL-3.0); no code was copied.
+
+The Bluetooth sharing for Zwift and other apps is adapted from the console app of
+[STRIDE](https://github.com/keranm/strideApp) (Apache-2.0, copyright The Idea Works), whose notes on
+the same motor-board protocol also helped cross-check ours. Apache-2.0 code can be used in a GPL-3.0
+project; the original notice is kept in the source file headers.

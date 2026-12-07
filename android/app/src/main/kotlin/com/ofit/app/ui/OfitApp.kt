@@ -1547,6 +1547,39 @@ private fun DevicesScreen(
                         }
                         androidx.compose.material3.Switch(checked = noTreadmill, enabled = !demo, onCheckedChange = { controller.setNoTreadmill(it) })
                 }
+                val shareFtms by controller.shareFtms.collectAsStateWithLifecycle()
+                val ftmsStatus by controller.ftms.status.collectAsStateWithLifecycle()
+                val ftmsListeners by controller.ftms.listeners.collectAsStateWithLifecycle()
+                Row(
+                    Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Color(0xFF1C1A22)).padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Share with Zwift and other apps", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            when {
+                                !shareFtms -> "Lets fitness apps see your speed, incline, distance, time and heart rate over Bluetooth. They can only read; nothing they send can move the belt."
+                                ftmsStatus == com.ofit.app.share.FtmsServer.Status.UNSUPPORTED -> "This tablet's Bluetooth cannot be found by other apps."
+                                ftmsStatus == com.ofit.app.share.FtmsServer.Status.BLUETOOTH_OFF -> "Turn Bluetooth on to share."
+                                ftmsStatus == com.ofit.app.share.FtmsServer.Status.FAILED -> "Could not start sharing. Check the Bluetooth permission."
+                                ftmsListeners > 0 -> "Sharing with $ftmsListeners app${if (ftmsListeners == 1) "" else "s"}. Look for \"OpenFit Treadmill\" in the app."
+                                else -> "Waiting for an app. In Zwift, pair \"OpenFit Treadmill\" under Run Speed. Read-only."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    // Android 12+ needs "advertise" permission before the tablet can be found.
+                    val askAdvertise = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    ) { granted -> if (granted) controller.setShareFtms(true) else controller.showMessage("Sharing needs the Bluetooth permission to be found by other apps.") }
+                    androidx.compose.material3.Switch(checked = shareFtms, onCheckedChange = { on ->
+                        val needs = on && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.BLUETOOTH_ADVERTISE) !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (needs) askAdvertise.launch(android.Manifest.permission.BLUETOOTH_ADVERTISE) else controller.setShareFtms(on)
+                    })
+                }
                 Text("Another treadmill", style = MaterialTheme.typography.titleMedium)
                 ConnectScreen(
                     devices = devices,

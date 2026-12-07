@@ -46,3 +46,6 @@ android/dist/
 
 # Old folder name (left empty by a locked rename).
 *-control/
+
+# Local network-scan tool output and keys
+.artex/

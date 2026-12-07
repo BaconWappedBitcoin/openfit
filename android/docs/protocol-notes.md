@@ -180,3 +180,21 @@ time, and it is the only way the project can honestly claim the format is right.
 | The response layout and status byte | `Session.readFields` assumes status first, then values |
 | Which fields this machine populates | polled at runtime, with absent values distinguished from zero |
 | The machine's own speed and incline limits | read at connect time, never assumed |
+
+## Cross-check with the STRIDE project's notes (2026-12-07)
+
+The STRIDE project (github.com/keranm/strideApp, Apache-2.0) documents the same FitPro board over
+USB. Its notes agree with ours on framing, the unlock hash (including the 370357/39915 part-number
+fix-up) and the speed/grade encodings. Things it records that we had not written down:
+
+- **Sleep.** The board can go dormant on its own (WorkoutMode 12, idle timeout 120 s). Write
+  `WorkoutMode = IDLE (1)` in a frame of its own to wake it. We do not handle mode 12 yet.
+- **One bad field rejects the whole frame.** A mode transition the board refuses fails a speed
+  write travelling with it, with no hint which field was at fault. STRIDE sends mode changes in
+  their own frame; our start writes KPH, GRADE and WORKOUT_MODE together. Not changed: it works on
+  the I_TL console, and the belt-start path is not touched without a treadmill test.
+- **Unlock only above software version 75;** older boards have no security and lack the command.
+- **Read unsupported fields one per frame** (SleepTimerState 107 is unsupported on their board).
+- **Dmk (8), the safety key, is reported in bursts**: latch it rather than sample it.
+- **Telemetry for other apps:** sharing speed, incline, distance, time and heart rate as a
+  read-only Bluetooth FTMS treadmill (see `FtmsBroadcast` and `FtmsServer`) follows their design.
