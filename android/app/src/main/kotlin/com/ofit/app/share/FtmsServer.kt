@@ -42,6 +42,7 @@ class FtmsServer(context: Context) {
     private val appContext = context.applicationContext
     private val manager = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val adapter = manager?.adapter
+    private val namePrefs = appContext.getSharedPreferences("ofit_ftms", Context.MODE_PRIVATE)
 
     private var server: BluetoothGattServer? = null
     private var data: BluetoothGattCharacteristic? = null
@@ -114,7 +115,13 @@ class FtmsServer(context: Context) {
     private fun advertise(a: android.bluetooth.BluetoothAdapter) {
         // The name rides in the scan response; the advertisement itself is full.
         try {
-            if (originalName == null) originalName = a.name
+            // Remember the tablet's own name across restarts: an app killed while sharing (an
+            // update, say) must still be able to give it back later.
+            if (originalName == null) {
+                val saved = namePrefs.getString(KEY_ORIGINAL_NAME, null)
+                originalName = saved ?: a.name?.takeIf { it != DEVICE_NAME }
+                if (saved == null) originalName?.let { namePrefs.edit().putString(KEY_ORIGINAL_NAME, it).apply() }
+            }
             if (a.name != DEVICE_NAME) a.name = DEVICE_NAME
         } catch (e: Exception) {
             Log.w(TAG, "could not rename the adapter: ${e.message}")
@@ -215,7 +222,11 @@ class FtmsServer(context: Context) {
         server = null
         data = null
         // Give the tablet its own Bluetooth name back.
-        try { originalName?.let { if (adapter?.name != it) adapter?.name = it } } catch (_: Exception) { }
+        val restore = originalName ?: namePrefs.getString(KEY_ORIGINAL_NAME, null)
+        try {
+            if (restore != null && adapter?.name != restore) adapter?.name = restore
+            namePrefs.edit().remove(KEY_ORIGINAL_NAME).apply()
+        } catch (_: Exception) { }
         originalName = null
         if (_status.value == Status.ON) _status.value = Status.OFF
     }
@@ -224,6 +235,7 @@ class FtmsServer(context: Context) {
         private const val TAG = "ofit-ftms"
         const val DEVICE_NAME = "OpenFit Treadmill"
         private const val NOTIFY_EVERY_MS = 200L
+        private const val KEY_ORIGINAL_NAME = "original_adapter_name"
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private fun uuid(s: String): UUID = UUID.fromString(s)
     }

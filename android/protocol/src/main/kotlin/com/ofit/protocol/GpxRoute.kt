@@ -77,6 +77,22 @@ object GpxRoute {
         }
     }
 
+    /** How far the route's end is from its start, in metres. */
+    fun endGapMeters(route: Route): Double = distance(route.points.first(), route.points.last())
+
+    /** A route that ends well away from where it starts (more than [ONE_WAY_METERS]). */
+    fun isOneWay(route: Route): Boolean = endGapMeters(route) > ONE_WAY_METERS
+
+    const val ONE_WAY_METERS = 300.0
+
+    /**
+     * The route walked out and then home (an idea from the STRIDE project, Apache-2.0): the return
+     * leg is the outbound one reversed, so every climb out is a descent back. The treadmill's own
+     * minimum incline still clamps steep descents later.
+     */
+    fun outAndBack(route: Route): Route =
+        Route("${route.name}, there and back", route.points + route.points.asReversed().drop(1))
+
     /** Great-circle distance in metres. */
     fun distance(a: Point, b: Point): Double {
         val r = 6_371_000.0

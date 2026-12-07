@@ -97,6 +97,31 @@ fun WorkoutListScreen(
     var choosingTemplate by remember { mutableStateOf(false) }
     // P6: a GPX route file becomes an incline workout, opened in the editor to set the pace.
     val gpxContext = androidx.compose.ui.platform.LocalContext.current
+    var pendingRoute by remember { mutableStateOf<com.ofit.protocol.GpxRoute.Route?>(null) }
+    fun openRoute(route: com.ofit.protocol.GpxRoute.Route) {
+        // Its real shape for the 3D trail map, kept under the workout's name (WorldRoute).
+        WorldRoute.save(gpxContext, route.name, com.ofit.protocol.GpxRoute.outline(route))
+        onNew(com.ofit.protocol.WorkoutTemplates.Template(route.name, "From a GPX route", com.ofit.protocol.GpxRoute.steps(route, speedKph = 5.0)))
+    }
+    pendingRoute?.let { route ->
+        AlertDialog(
+            onDismissRequest = { pendingRoute = null },
+            title = { Text("One way, or there and back?") },
+            text = {
+                Text(
+                    "This route ends %.1f km from where it starts. There and back walks it out, turns round and comes home: the hills you climbed on the way out are the ones you come down.".format(
+                        java.util.Locale.ROOT, com.ofit.protocol.GpxRoute.endGapMeters(route) / 1000,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { pendingRoute = null; openRoute(com.ofit.protocol.GpxRoute.outAndBack(route)) }) { Text("There and back") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRoute = null; openRoute(route) }) { Text("One way") }
+            },
+        )
+    }
     val pickGpx = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -105,10 +130,12 @@ fun WorkoutListScreen(
             val text = gpxContext.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
             val fileName = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Imported route"
             val route = com.ofit.protocol.GpxRoute.parse(text, fallbackName = fileName)
-            // Its real shape for the 3D trail map, kept under the workout's name (WorldRoute).
-            WorldRoute.save(gpxContext, route.name, com.ofit.protocol.GpxRoute.outline(route))
-            com.ofit.protocol.WorkoutTemplates.Template(route.name, "From a GPX route", com.ofit.protocol.GpxRoute.steps(route, speedKph = 5.0))
-        }.onSuccess { onNew(it) }.onFailure { e ->
+            com.ofit.protocol.GpxRoute.steps(route, speedKph = 5.0) // fails early on a route too short
+            route
+        }.onSuccess { route ->
+            // A one-way route can be walked out and back (an idea from the STRIDE project).
+            if (com.ofit.protocol.GpxRoute.isOneWay(route)) pendingRoute = route else openRoute(route)
+        }.onFailure { e ->
             android.widget.Toast.makeText(
                 gpxContext,
                 (e as? com.ofit.protocol.GpxRoute.GpxException)?.message ?: "Could not read that file as GPX.",

@@ -48,6 +48,17 @@ class CoachTalk(
     var referenceKph: Double? = null
 
     /**
+     * Distance so far, from the treadmill, for marking each kilometre or mile (an idea from the
+     * STRIDE project's coach). Null with no distance reported: then no marks.
+     */
+    var distanceMeters: Double? = null
+
+    /** One mark every this many metres, and what it is called ("kilometre" or "mile"). */
+    var markMeters: Double = 1000.0
+    var markUnit: String = "kilometre"
+    private var marksSaid = 0
+
+    /**
      * Warn about coming speed and incline changes. Off with no treadmill (user report 2026-11-24):
      * there is no belt to change, so the runner sets their own speed.
      */
@@ -61,6 +72,18 @@ class CoachTalk(
         warnedStep = -1
         factIndex = 0
         announced.clear()
+        marksSaid = 0
+    }
+
+    /** A line for a kilometre or mile just passed, or null. Distance that jumps ahead says only the latest. */
+    private fun markLine(): String? {
+        val d = distanceMeters ?: return null
+        if (markMeters <= 0) return null
+        val marks = (d / markMeters).toInt()
+        if (marks <= marksSaid) return null
+        marksSaid = marks
+        val n = if (marks == 1) "1 $markUnit" else "$marks ${markUnit}s"
+        return MARKS[(marks - 1) % MARKS.size].replace("{n}", n)
     }
 
     /** The line to say now, or null. Call about once a second. */
@@ -89,6 +112,8 @@ class CoachTalk(
             return say("Coming up: ${l.name}." + if (l.fact.isNotBlank()) " ${l.fact}" else "", nowMillis)
         }
         if (s.totalElapsedMillis < 20_000) return once("start", nowMillis) { START.random(random) }
+        // Each kilometre (or mile) done, when it is not crowding another line.
+        if (nowMillis - lastAt >= MIN_GAP_MILLIS / 2) markLine()?.let { return say(it, nowMillis) }
         if (s.totalRemainingMillis in 1..60_000) return once("last", nowMillis, urgent = true) { LAST.random(random) }
         if (total > 4 * 60_000 && s.totalElapsedMillis >= total / 2) {
             return once("half", nowMillis) { HALF.random(random).replace("{left}", minutesText(s.totalRemainingMillis)) }
@@ -188,6 +213,12 @@ class CoachTalk(
         /** f: a fact (or encouragement without facts), e: encouragement, p: progress. */
         const val CHECK_IN_ORDER = "fefpfe"
 
+        val MARKS = listOf(
+            "That's {n} done. Nice and steady.",
+            "{n} down. Keep that rhythm.",
+            "There's {n} behind you. Looking good.",
+            "{n} done already. Stay relaxed.",
+        )
         val START = listOf(
             "Let's go! Ease into it, I'll set the pace.",
             "Here we go. Start easy and let your legs warm up.",

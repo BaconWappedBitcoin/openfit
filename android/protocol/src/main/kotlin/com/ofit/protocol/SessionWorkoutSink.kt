@@ -16,10 +16,16 @@ class SessionWorkoutSink(private val session: Session) : WorkoutCommandSink {
 
     /** Start the machine at the given speed and incline. */
     override suspend fun startWorkout(speedKph: Double, inclinePercent: Double): Boolean {
-        val started = session.start(speedKph, inclinePercent) is LimitCheck.Accepted
+        val result = session.start(speedKph, inclinePercent)
+        lastRefusal = (result as? LimitCheck.Refused)?.reason?.explanation
+        val started = result is LimitCheck.Accepted
         if (started) paused = false
         return started
     }
+
+    @Volatile
+    override var lastRefusal: String? = null
+        private set
 
     /** Change the running workout's speed and incline, in one write; 0 means pause. */
     override suspend fun applyStep(speedKph: Double, inclinePercent: Double): Boolean {

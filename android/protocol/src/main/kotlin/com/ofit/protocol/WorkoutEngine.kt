@@ -58,7 +58,7 @@ class WorkoutEngine(
         val step = program.steps.first()
         val accepted = sink.startWorkout(step.speedKph, step.inclinePercent)
         if (!accepted) {
-            return StartOutcome.Failed("The treadmill refused to start.")
+            return StartOutcome.Failed(sink.lastRefusal ?: "The treadmill refused to start.")
         }
 
         this.program = program
@@ -571,6 +571,9 @@ interface WorkoutCommandSink {
 
     /** Stop the workout. */
     suspend fun stopWorkout(): Boolean
+
+    /** Why the last start was refused, in words for the runner, when the sink knows. */
+    val lastRefusal: String? get() = null
 }
 
 /** The engine's view of the world, for the user interface. */

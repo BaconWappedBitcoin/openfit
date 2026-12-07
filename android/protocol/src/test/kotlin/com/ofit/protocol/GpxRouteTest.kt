@@ -1,6 +1,7 @@
 package com.ofit.protocol
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -68,5 +69,20 @@ class GpxRouteTest {
         // About twice as tall as it is wide.
         val w = pts.maxOf { it[0] } - pts.minOf { it[0] }
         assertEquals(0.5, w, 0.06)
+    }
+
+    @Test
+    fun `there and back doubles the distance and turns climbs into descents`() {
+        // 2.2 km due north, climbing 40 m.
+        val route = GpxRoute.parse(gpx((0..20).map { it * 2.0 }))
+        assertTrue(GpxRoute.isOneWay(route))
+        val both = GpxRoute.outAndBack(route)
+        assertEquals(route.distanceMeters * 2, both.distanceMeters, 1.0)
+        assertTrue(both.name.endsWith("there and back"))
+        assertEquals(0.0, GpxRoute.endGapMeters(both), 0.5)
+        assertFalse(GpxRoute.isOneWay(both))
+        val steps = GpxRoute.steps(both, speedKph = 5.0)
+        assertTrue(steps.first().inclinePercent > 0, steps.toString())
+        assertTrue(steps.last().inclinePercent < 0, steps.toString())
     }
 }

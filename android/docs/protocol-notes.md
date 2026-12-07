@@ -188,13 +188,18 @@ USB. Its notes agree with ours on framing, the unlock hash (including the 370357
 fix-up) and the speed/grade encodings. Things it records that we had not written down:
 
 - **Sleep.** The board can go dormant on its own (WorkoutMode 12, idle timeout 120 s). Write
-  `WorkoutMode = IDLE (1)` in a frame of its own to wake it. We do not handle mode 12 yet.
+  `WorkoutMode = IDLE (1)` in a frame of its own to wake it. Handled: Start sends IDLE on its own
+  first when the board reports SLEEP (as it already did for RESULTS); see `MachineWatch`.
 - **One bad field rejects the whole frame.** A mode transition the board refuses fails a speed
   write travelling with it, with no hint which field was at fault. STRIDE sends mode changes in
   their own frame; our start writes KPH, GRADE and WORKOUT_MODE together. Not changed: it works on
   the I_TL console, and the belt-start path is not touched without a treadmill test.
 - **Unlock only above software version 75;** older boards have no security and lack the command.
+  Handled: when no unlock can be made and the board reports version 75 or lower, OpenFit arms
+  without one instead of giving up. Boards above 75 are unchanged.
 - **Read unsupported fields one per frame** (SleepTimerState 107 is unsupported on their board).
-- **Dmk (8), the safety key, is reported in bursts**: latch it rather than sample it.
+- **Dmk (8), the safety key, is reported in bursts**: latch it rather than sample it. Handled:
+  latched for 5 s after each sighting (`MachineWatch.SafetyKeyLatch`), shown as
+  `TreadmillState.safetyKeyOut`, and Start is refused while it is set.
 - **Telemetry for other apps:** sharing speed, incline, distance, time and heart rate as a
   read-only Bluetooth FTMS treadmill (see `FtmsBroadcast` and `FtmsServer`) follows their design.

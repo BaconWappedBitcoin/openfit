@@ -131,4 +131,36 @@ class CoachTalkTest {
         }
         assertTrue(warnings.toSet().size >= 3, warnings.toString())
     }
+
+    @Test
+    fun `marks each kilometre once, in the runner's units`() {
+        val c = CoachTalk()
+        c.update(snap(1_000, 1_800_000), 0) // greeting
+        c.distanceMeters = 900.0
+        val before = c.update(snap(400_000, 1_400_000, stepRemaining = 300_000), 100_000)
+        assertTrue(before == null || !before.contains("kilometre"), before.toString())
+        c.distanceMeters = 1_010.0
+        val line = c.update(snap(450_000, 1_350_000, stepRemaining = 300_000), 200_000)
+        assertNotNull(line)
+        assertTrue(line!!.contains("1 kilometre"), line)
+        // Not again for the same kilometre.
+        c.distanceMeters = 1_500.0
+        val again = c.update(snap(460_000, 1_340_000, stepRemaining = 300_000), 300_000)
+        assertTrue(again == null || !again.contains("kilometre"), again.toString())
+        // Miles when asked for.
+        val m = CoachTalk().apply { markMeters = 1609.344; markUnit = "mile" }
+        m.update(snap(1_000, 1_800_000), 0)
+        m.distanceMeters = 3_300.0
+        val miles = m.update(snap(900_000, 900_000, stepRemaining = 300_000), 100_000)!!
+        assertTrue(miles.contains("2 miles"), miles)
+    }
+
+    @Test
+    fun `no distance means no marks`() {
+        val c = CoachTalk()
+        c.update(snap(1_000, 1_800_000), 0)
+        c.distanceMeters = null
+        val line = c.update(snap(400_000, 1_400_000, stepRemaining = 300_000), 100_000)
+        assertTrue(line == null || !line.contains("kilometre"), line.toString())
+    }
 }

@@ -139,6 +139,32 @@ window.ofitCoach = function (kph, running, pace) {
   apply();
 };
 
+// Which way the coach is seen (user request 2026-12-07): dragged to the right half of the screen,
+// the camera moves to the mirror position (behind and a touch to the right), so the coach runs in
+// towards the middle of the video instead of out of the picture. The model is not flipped, so the
+// number on its back still reads the right way round.
+// On the right she also turns about 25 degrees towards the middle (user 2026-12-07: the mirrored
+// camera alone left her looking straight ahead). The camera is behind her looking along +z, so a
+// positive turn about y points her towards screen-left.
+const turntable = new THREE.Group();
+const TURN_TOWARDS_MIDDLE = 0.44; // radians, about 25 degrees
+// lean: where the coach stands across the screen, from -1 (far left) through 0 (its usual place) to
+// 1 (far right). The turn grows with it (user 2026-12-07: a scale rather than on/off): right of the
+// usual place she turns left towards the middle and the camera slides round to the mirror position;
+// left of it she turns right, towards the middle again.
+let lean = 0;
+window.ofitLean = function (l) {
+  l = Math.max(-1, Math.min(1, Number(l) || 0));
+  if (RIDE || Math.abs(l - lean) < 0.005) return;
+  lean = l;
+  const r = Math.max(0, l); // 0..1 on the right
+  camera.position.set(-0.35 + 0.7 * r, 1.6, -3.6);
+  camera.lookAt(0.05 - 0.1 * r, 0.95, 0.6);
+  turntable.rotation.y = TURN_TOWARDS_MIDDLE * l;
+};
+// Kept for older callers: on/off, the full turn.
+window.ofitFacing = function (left) { window.ofitLean(left ? 1 : 0); };
+
 /**
  * Dress the coach as a runner. The base body only has underwear, so each vertex is placed by where
  * it is on the posed body (t: 0 at the feet, 1 at the top of the head; side: how far out along the
@@ -518,7 +544,10 @@ Promise.all(loads).then(([character, anims, bikeGltf, helmetGltf]) => {
   model.position.y -= fitted.min.y;
   dress(model, fitted.max.y - fitted.min.y);
   if (who === "female") addPonytail(model, fitted.max.y - fitted.min.y);
-  scene.add(model);
+  // Held in a turntable, so the whole runner can be turned towards the middle of the screen
+  // (window.ofitFacing) without disturbing the centring and scaling above.
+  turntable.add(model);
+  scene.add(turntable);
   coach = model;
   baseY = model.position.y;
   // The toes (ball bones, or the feet), to keep them on the ground while running.

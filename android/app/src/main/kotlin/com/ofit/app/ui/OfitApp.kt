@@ -754,6 +754,7 @@ fun OfitApp(
                 limits = limits,
                 preview = preview,
                 onPreviewChange = { on -> controller.workouts.setPreview(on) },
+                hasSavedTreadmill = !controller.demo.value && !controller.workouts.noTreadmill.value && controller.savedDevice() != null,
                 onNoTreadmill = controller::setNoTreadmill,
                 onVideoHeld = controller.workouts::setVideoHeld,
                 onHasVideo = { controller.workouts.hasVideo = it },

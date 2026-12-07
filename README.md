@@ -10,7 +10,28 @@ and no subscription, no account and no ads.
 >
 > 💬 **Community:** questions, workouts and ideas on [r/OpenFitHome](https://www.reddit.com/r/OpenFitHome).
 
-## What's new in 0.4.0
+## What's new in 0.5.0
+
+- **Share with Zwift and other apps.** A switch on Devices makes the tablet show up as a Bluetooth
+  treadmill ("OpenFit Treadmill") that Zwift, Kinomap and other fitness apps can pair with. It sends
+  speed, incline, distance, time and heart rate, and is **read-only**: it offers no way to set speed or
+  incline, so nothing outside OpenFit can move the belt. Tested during a real workout. Needs the
+  Bluetooth "advertise" permission, which the switch asks for.
+- **Safer starts.** OpenFit notices when the safety key is out (the console only reports it in short
+  bursts, so it is held for a few seconds) and will not start the belt until it is back, saying why. A
+  treadmill that has gone to sleep on its own is woken before a start. Holding a finger on the video
+  never starts or pauses a workout; only a quick tap does.
+- **Move the coach.** Press and hold the coach, then drag her anywhere; she turns towards the middle
+  the further out she stands, and stays where you put her. "Put the coach back" is in the coach menu.
+- **Coach calls out each kilometre or mile** as you pass it.
+- **GPX routes there and back.** A route that ends away from its start can be walked out and home; the
+  climbs on the way out are the descents on the way back.
+- **A steadier graph.** The workout graph is fixed to your treadmill's range, so a harder or easier
+  intensity moves the lines, not the scale.
+- **End** works before a workout starts (it just closes the screen), and a treadmill you stopped
+  using from its own buttons no longer leaves the workout screen stuck in No equipment mode.
+
+### 0.4.0
 
 - **Cycling (simulated bike).** Ride structured workouts (endurance, tempo, sweet spot, threshold,
   VO2 max, over-unders and more) as a share of your FTP, with power zones, cadence, resistance and
@@ -31,14 +52,6 @@ and no subscription, no account and no ads.
   list you can read at a glance. Watches that share heart rate over Bluetooth work too (tested with a
   Fitbit Air, which needs a few connection retries; OpenFit does them for you). "No equipment" has its
   own card on Devices.
-
-### Coming next (on `main`, not yet in a release)
-
-- **Share with Zwift and other apps.** A switch on Devices makes the tablet show up as a Bluetooth
-  treadmill ("OpenFit Treadmill") that fitness apps can pair with. It sends speed, incline, distance,
-  time and heart rate, and is **read-only**: it offers no way to set speed or incline, so nothing outside
-  OpenFit can move the belt. Checked from a phone with a Bluetooth scanner; not yet tried with Zwift
-  during a real workout. Needs the Bluetooth "advertise" permission.
 
 ### Earlier (0.3.0)
 
@@ -78,7 +91,7 @@ may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
 - Heart rate from any standard Bluetooth strap or watch, with zones, time in zone and calories.
 - Rate each workout; export TCX; send workouts to Health Connect (Fitbit, Google Fit and others).
 - Optionally share live speed, incline, distance and heart rate with Zwift and similar apps over
-  Bluetooth (read-only; see "Coming next" above).
+  Bluetooth (read-only: nothing they send can move the belt).
 
 **Community**
 - A community library of shared workouts, with ratings, filters and a pre-scanned set of scenery runs.

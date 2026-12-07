@@ -189,6 +189,8 @@ fun WorkoutHud(
     /** How big the coach is drawn: 1 = as designed (user request 2026-11-24). */
     coachSize: Float = 1f,
     onCoachSize: (Float) -> Unit = {},
+    /** Put a coach the runner dragged elsewhere back in its usual place; null when it has not moved. */
+    onCoachResetPlace: (() -> Unit)? = null,
     /** Open the coach designer over the workout. */
     onDesignCoach: () -> Unit = {},
     /** 3D scenery (null with a video): the HUD's scenery button. */
@@ -291,8 +293,10 @@ fun WorkoutHud(
                     // Tapping the video (its middle, where YouTube shows its play button) starts the
                     // workout, pauses it, or carries on, like the Start/Pause button (user request
                     // 2026-11-24). The cards and buttons on top keep their own taps.
+                    // Only a quick tap: a long press (someone holding the screen, or moving the
+                    // coach) must never start or pause the belt (2026-12-07).
                     .pointerInput(snapshot.state) {
-                        detectTapGestures { onVideoTap() }
+                        detectTapGestures(onLongPress = {}, onTap = { onVideoTap() })
                     },
             ) {
                 Row(
@@ -436,6 +440,7 @@ fun WorkoutHud(
                         snapshot = snapshot,
                         history = history,
                         zones = zones.also { zoneTick },
+                        limits = limits,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(88.dp)
@@ -462,6 +467,7 @@ fun WorkoutHud(
                     onCoachPace = onCoachPace,
                     coachSize = coachSize,
                     onCoachSize = onCoachSize,
+                    onCoachResetPlace = onCoachResetPlace,
                     onDesignCoach = onDesignCoach,
                     onScenery = onScenery,
                     onSwapSides = onSwapSides,
@@ -478,7 +484,8 @@ fun WorkoutHud(
                     onPause = onPause,
                     onResume = onResume,
                     onSkip = onSkip,
-                    onAbandon = onAbandon,
+                    // Before Start (or after the end) End just leaves the workout (user 2026-12-07).
+                    onAbandon = if (snapshot.isActive) onAbandon else onBack,
                     onSelectVideo = onSelectVideo,
                     onTogglePreview = onTogglePreview,
                     onEmergencyStop = onEmergencyStop,
@@ -610,6 +617,7 @@ fun WorkoutHud(
                 snapshot = snapshot,
                 history = history,
                 zones = zones.also { zoneTick },
+                limits = limits,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -625,7 +633,8 @@ fun WorkoutHud(
                 onPause = onPause,
                 onResume = onResume,
                 onSkip = onSkip,
-                onAbandon = onAbandon,
+                // Before Start (or after the end) End just leaves the workout (user 2026-12-07).
+                onAbandon = if (snapshot.isActive) onAbandon else onBack,
                 onSelectVideo = onSelectVideo,
                 onTogglePreview = onTogglePreview,
                 onEmergencyStop = onEmergencyStop,
@@ -1403,6 +1412,8 @@ private fun HudProfileRibbon(
     history: List<HudTargetPoint> = emptyList(),
     /** The heart-rate zone over the run: drawn as a colour strip along the bottom (spec 002 H5). */
     zones: com.ofit.protocol.ZoneTimeline? = null,
+    /** The treadmill's own range (else the runner's ceilings): the axes are fixed to it. */
+    limits: SafetyLimits? = null,
     modifier: Modifier = Modifier,
 ) {
     val units = LocalUnits.current
@@ -1410,10 +1421,20 @@ private fun HudProfileRibbon(
     val totalSeconds = program.totalDurationSeconds.coerceAtLeast(1)
     val progress = (snapshot.totalElapsedMillis / 1000.0 / totalSeconds).coerceIn(0.0, 1.0).toFloat()
 
-    // Axes as in the reference: incline on the left, speed on the right, each with its range.
-    val inclineMin = minOf(0.0, steps.minOfOrNull { it.inclinePercent } ?: 0.0)
-    val inclineMax = maxOf(inclineMin + 1.0, steps.maxOfOrNull { it.inclinePercent } ?: 1.0)
-    val speedMax = maxOf(units.speedFromKph(steps.maxOfOrNull { it.speedKph } ?: 1.0), 1.0)
+    // Axes as in the reference: incline on the left, speed on the right. They are fixed to the
+    // treadmill's range, so a harder or easier intensity moves the lines, not the scale (user request
+    // 2026-12-07). Steps outside it (a program made for another machine) still widen it to fit.
+    val rangeInclineMin = limits?.machineMinInclinePercent ?: 0.0
+    val rangeInclineMax = limits?.machineMaxInclinePercent ?: limits?.maxInclinePercent
+    val rangeSpeedMax = limits?.machineMaxSpeedKph ?: limits?.maxSpeedKph
+    // With the treadmill's range known, the lines are drawn as the belt will actually run them
+    // (clamped to that range, as starting the workout does), so the scale stays the machine's own.
+    val machineKnown = limits?.machineMinInclinePercent != null && limits.machineMaxInclinePercent != null
+    val inclineMin = if (machineKnown) rangeInclineMin else minOf(rangeInclineMin, steps.minOfOrNull { it.inclinePercent } ?: 0.0)
+    val inclineMax = if (machineKnown) maxOf(inclineMin + 1.0, rangeInclineMax ?: 0.0)
+    else maxOf(inclineMin + 1.0, rangeInclineMax ?: 0.0, steps.maxOfOrNull { it.inclinePercent } ?: 1.0)
+    val speedMax = if (limits?.machineMaxSpeedKph != null) maxOf(units.speedFromKph(limits.machineMaxSpeedKph!!), 1.0)
+    else maxOf(units.speedFromKph(maxOf(rangeSpeedMax ?: 0.0, steps.maxOfOrNull { it.speedKph } ?: 1.0)), 1.0)
     fun axis(value: Double, suffix: String) =
         if (value == Math.rint(value)) "%.0f%s".format(value, suffix) else "%.1f%s".format(value, suffix)
 
@@ -1441,8 +1462,8 @@ private fun HudProfileRibbon(
                 val h = bottom - top
                 val w = size.width
                 fun xAt(seconds: Int) = w * (seconds.toFloat() / totalSeconds)
-                fun inclineY(p: Double) = (bottom - h * ((p - inclineMin) / (inclineMax - inclineMin))).toFloat()
-                fun speedY(kph: Double) = (bottom - h * (units.speedFromKph(kph) / speedMax)).toFloat()
+                fun inclineY(p: Double) = (bottom - h * ((p.coerceIn(inclineMin, inclineMax) - inclineMin) / (inclineMax - inclineMin))).toFloat()
+                fun speedY(kph: Double) = (bottom - h * (units.speedFromKph(kph).coerceIn(0.0, speedMax) / speedMax)).toFloat()
 
                 // Faint grid at the three label heights.
                 for (y in listOf(top, top + h / 2, bottom)) {
@@ -1810,6 +1831,7 @@ internal fun CoachMenuButton(
     coachSize: Float,
     onCoachSize: (Float) -> Unit,
     onDesignCoach: () -> Unit,
+    onCoachResetPlace: (() -> Unit)? = null,
     title: String = "Run with a coach",
     rowDetail: String = "runs ahead at your speed and cheers you on",
     paceDetail: String = "match the coach's stride to the video",
@@ -1897,6 +1919,14 @@ internal fun CoachMenuButton(
                         }
                     }
                     Column(others) {
+                    if (onCoachResetPlace != null) {
+                        com.ofit.app.ui.theme.OfitMenuItem(
+                            text = "Put the coach back",
+                            icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                            detail = "back to its usual place (press and hold the coach to move it)",
+                            onClick = { coachMenu = false; onCoachResetPlace() },
+                        )
+                    }
                     com.ofit.app.ui.theme.OfitMenuItem(
                         text = "Design your coach",
                         icon = Icons.AutoMirrored.Filled.DirectionsRun,
@@ -1945,6 +1975,8 @@ private fun HudBottomControls(
     /** How big the coach is drawn: 1 = as designed (user request 2026-11-24). */
     coachSize: Float = 1f,
     onCoachSize: (Float) -> Unit = {},
+    /** Put a coach the runner dragged elsewhere back in its usual place; null when it has not moved. */
+    onCoachResetPlace: (() -> Unit)? = null,
     /** Open the coach designer over the workout. */
     onDesignCoach: () -> Unit = {},
     /** 3D scenery (null with a video): opens the landscape, time and weather choices over the run. */
@@ -2020,6 +2052,7 @@ private fun HudBottomControls(
                 coachSpeaks = coachSpeaks, onCoachSpeaks = onCoachSpeaks, coachCaptions = coachCaptions, onCoachCaptions = onCoachCaptions,
                 coachVolume = coachVolume, onCoachVolume = onCoachVolume, coachPace = coachPace, onCoachPace = onCoachPace,
                 coachSize = coachSize, onCoachSize = onCoachSize, onDesignCoach = onDesignCoach,
+                onCoachResetPlace = onCoachResetPlace,
             )
             if (onCoachStart != null && !preview) {
                 // Hold a heart-rate zone (spec 003): pick a zone, or turn it off.
@@ -2188,7 +2221,8 @@ private fun HudBottomControls(
                     icon = Icons.Filled.Stop,
                     label = "End",
                     background = Color(0x33F87171),
-                    enabled = snapshot.isActive,
+                    // Always available: ends a workout, or leaves one that has not started.
+                    enabled = true,
                     onClick = onAbandon,
                 )
             }

@@ -33,11 +33,17 @@ data class TreadmillState(
     val workoutMode: WorkoutMode? = null,
     val lastKeyPress: KeyPress? = null,
     val driveMotorErrorCode: Int? = null,
+    /** The safety key was seen out recently (latched; the board reports it in bursts). */
+    val safetyKeyOut: Boolean = false,
 
     val deviceInfo: DeviceInfo? = null,
     val unlockDescription: String? = null,
     val lastError: String? = null,
 ) {
+    /** The board has gone dormant on its own timer; Start wakes it. */
+    val asleep: Boolean
+        get() = workoutMode == WorkoutMode.SLEEP
+
     /** True only when the machine is genuinely running a workout we are driving. */
     val isRunning: Boolean
         get() = connectionState == ConnectionState.CONNECTED &&

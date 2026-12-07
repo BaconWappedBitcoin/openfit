@@ -90,7 +90,12 @@ fun CoachOverlay(
     changeTips: Boolean = true,
     /** Told the caption to show ("Name: line"), or null; drawn by the workout screen above its controls. */
     onCaption: (String?) -> Unit = {},
+    /** Distance so far, for marking each kilometre or mile; null when none is reported. */
+    distanceMeters: Double? = null,
+    /** Where the coach stands across the screen, -1 (far left) .. 0 (usual place) .. 1 (far right): it turns towards the middle. */
+    lean: Float = 0f,
 ) {
+    val currentLean by rememberUpdatedState(lean)
     if (choice == CoachChoice.OFF) return
     val units = com.ofit.app.settings.LocalUnits.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -102,6 +107,9 @@ fun CoachOverlay(
     }
     talk.referenceKph = referenceKph
     talk.changeTips = changeTips
+    talk.distanceMeters = distanceMeters
+    talk.markMeters = if (units == com.ofit.protocol.UnitSystem.IMPERIAL) 1609.344 else 1000.0
+    talk.markUnit = if (units == com.ofit.protocol.UnitSystem.IMPERIAL) "mile" else "kilometre"
     // The spoken voice, matching the coach; let go when the coach or the screen goes away.
     val voice = remember(choice, speaks, persona.voice) {
         if (speaks) CoachVoice(context, male = choice == CoachChoice.MALE, voiceName = persona.voice) else null
@@ -188,6 +196,7 @@ fun CoachOverlay(
             speedKph = { currentSpeed },
             running = { currentSnapshot.isRunning },
             pace = { currentPace },
+            lean = { currentLean },
             modifier = Modifier.size(width = (360 * scale).dp, height = (456 * scale).dp), // sized by the Coach size slider
         )
     }
@@ -224,6 +233,8 @@ fun CoachFigure(
     modifier: Modifier = Modifier,
     /** Non-null: the coach is a cyclist on a bike, fed cadence and speed, instead of a runner. */
     ride: RideFeed? = null,
+    /** Where the coach stands across the screen, -1 (far left) .. 0 (usual place) .. 1 (far right): it turns towards the middle. */
+    lean: () -> Float = { 0f },
 ) {
     if (choice == CoachChoice.OFF) return
     val webView = remember { arrayOfNulls<WebView>(1) }
@@ -232,13 +243,15 @@ fun CoachFigure(
     val currentSpeed by rememberUpdatedState(speedKph)
     val currentRunning by rememberUpdatedState(running)
     val currentPace by rememberUpdatedState(pace)
+    val currentLean by rememberUpdatedState(lean)
     LaunchedEffect(choice, look, ride != null) {
         while (true) {
             val r = currentRide
             val script = if (r != null) {
                 "window.ofitRide && window.ofitRide(${r.cadenceRpm()}, ${currentSpeed()}, ${r.standing()}, ${r.riding()})"
             } else {
-                "window.ofitCoach && window.ofitCoach(${currentSpeed()}, ${currentRunning()}, ${currentPace()})"
+                "window.ofitCoach && window.ofitCoach(${currentSpeed()}, ${currentRunning()}, ${currentPace()});" +
+                    " window.ofitLean && window.ofitLean(${currentLean()})"
             }
             webView[0]?.evaluateJavascript(script, null)
             delay(if (r != null) 250 else 500)

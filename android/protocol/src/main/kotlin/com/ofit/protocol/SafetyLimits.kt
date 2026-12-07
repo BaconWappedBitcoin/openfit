@@ -106,6 +106,7 @@ enum class Refusal {
     MACHINE_NOT_ARMED,
     MACHINE_BUSY_LOCAL,
     NO_APP_WORKOUT,
+    SAFETY_KEY_OUT,
     ;
 
     /** A message suitable for showing to the user. */
@@ -118,5 +119,6 @@ enum class Refusal {
             MACHINE_NOT_ARMED -> "The treadmill is not ready to accept commands yet."
             MACHINE_BUSY_LOCAL -> "Someone is using the treadmill by hand, so OpenFit leaves it alone."
             NO_APP_WORKOUT -> "OpenFit only changes the belt during a workout it started. Start one first."
+            SAFETY_KEY_OUT -> "The safety key is out. Put it back on the console, then start again."
         }
 }

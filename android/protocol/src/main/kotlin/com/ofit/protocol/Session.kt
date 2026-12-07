@@ -129,6 +129,7 @@ class Session(
             // The whole frame, for the unlock computation.
             replies[step.command] = Command.encode(frame.device, frame.command, frame.content)
         }
+        deviceInfoFrame = replies[CommandId.DEVICE_INFO]
         computedUnlock = runCatching {
             UnlockCalculator.compute(
                 deviceInfo = replies.getValue(CommandId.DEVICE_INFO),
@@ -202,7 +203,11 @@ class Session(
         val computed = computedUnlock
         val payload = computed ?: unlockProvider.createUnlockPayload(deviceInfo)?.takeIf { it.isNotEmpty() }
         val source = if (computed != null) "computed from the handshake" else unlockProvider.description
-        if (payload == null) {
+        if (payload == null && !MachineWatch.needsUnlock(deviceInfoFrame)) {
+            // Software version 75 or lower: the board has no security, so arm without an unlock.
+            log.event("no unlock needed (software version 75 or lower)")
+            holder.update { it.copy(readiness = MachineReadiness.UNLOCKED, unlockDescription = "not needed on this board") }
+        } else if (payload == null) {
             val message = "No unlock is available for this treadmill. ${unlockProvider.description}."
             holder.update { it.copy(lastError = message, readiness = MachineReadiness.LOCKED) }
             log.event("unlock unavailable: ${unlockProvider.description}")
@@ -210,17 +215,19 @@ class Session(
             return false
         }
 
-        log.event("unlock ($source)")
-        val unlockFrame = request(CommandId.VERIFY_SECURITY, payload)
-        if (!unlockFrame.checksumValid) {
-            log.event("unlock response had a bad checksum")
-        }
+        if (payload != null) {
+            log.event("unlock ($source)")
+            val unlockFrame = request(CommandId.VERIFY_SECURITY, payload)
+            if (!unlockFrame.checksumValid) {
+                log.event("unlock response had a bad checksum")
+            }
 
-        holder.update {
-            it.copy(
-                readiness = MachineReadiness.UNLOCKED,
-                unlockDescription = source,
-            )
+            holder.update {
+                it.copy(
+                    readiness = MachineReadiness.UNLOCKED,
+                    unlockDescription = source,
+                )
+            }
         }
 
         // Read the machine's limits and its startup state before arming. Not fatal: without them
@@ -282,6 +289,12 @@ class Session(
     val gate = ControlGate()
     var clock: () -> Long = { System.currentTimeMillis() }
 
+    /** The safety key, latched across polls (MachineWatch). */
+    private val keyLatch = MachineWatch.SafetyKeyLatch()
+
+    /** The DeviceInfo reply from the last handshake, for the unlock version check. */
+    @Volatile private var deviceInfoFrame: ByteArray? = null
+
     private fun gateRefusal(): LimitCheck.Refused? =
         if (gate.allowsMovement()) null else LimitCheck.Refused(Refusal.NO_APP_WORKOUT)
 
@@ -313,6 +326,11 @@ class Session(
             )
         }
         log.attachFields(values)
+        val keyOut = keyLatch.observe(updated.workoutMode, clock())
+        if (keyOut != updated.safetyKeyOut) {
+            log.event(if (keyOut) "safety key out" else "safety key back")
+            holder.update { it.copy(safetyKeyOut = keyOut) }
+        }
         when (gate.observe(updated.workoutMode, clock())) {
             ControlGate.Observation.MANUAL_USE -> {
                 log.event("the belt is running and OpenFit did not start it: hands off")
@@ -414,11 +432,16 @@ class Session(
         val check = limitsProvider().check(speedKph, inclinePercent, holder.state.value.readiness)
         if (check is LimitCheck.Refused) return check
 
+        // Never start with the safety key out (latched, because the board reports it in bursts).
+        if (holder.state.value.safetyKeyOut) return LimitCheck.Refused(Refusal.SAFETY_KEY_OUT)
+
         // The console refuses a start while it shows the results of the last workout (status 04,
-        // seen live 2026-11-23), and can stay there for over a minute. Ask it back to idle first.
-        if (holder.state.value.workoutMode == WorkoutMode.RESULTS) {
+        // seen live 2026-11-23), and can stay there for over a minute; a board that went to sleep on
+        // its own timer ignores the belt. Both go back to idle first, in a frame of their own.
+        val modeBefore = holder.state.value.workoutMode
+        if (MachineWatch.needsIdleBeforeStart(modeBefore)) {
             val idle = writeField(FieldId.WORKOUT_MODE, FieldValue.WorkoutMode(WorkoutMode.IDLE))
-            log.event("results -> idle before start: ${if (idle) "accepted" else "refused"}")
+            log.event("${modeBefore?.name?.lowercase()} -> idle before start: ${if (idle) "accepted" else "refused"}")
         }
 
         val content = FieldCodec.encodeWriteSection(

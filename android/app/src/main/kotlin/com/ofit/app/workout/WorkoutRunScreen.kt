@@ -19,6 +19,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.AcUnit
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.zIndex
 
 import androidx.compose.ui.draw.clip
 
@@ -94,6 +101,8 @@ fun WorkoutRunScreen(
     limits: SafetyLimits = SafetyLimits.DEFAULT,
     preview: Boolean,
     onPreviewChange: (Boolean) -> Unit,
+    /** A treadmill has been set up (even if not connected right now): Start reconnects to it. */
+    hasSavedTreadmill: Boolean = false,
     /** The runner's own choice to work out with no treadmill (sticks; see TreadmillController.setNoTreadmill). */
     onNoTreadmill: (Boolean) -> Unit = onPreviewChange,
     /** The video is stuck (an ad): hold the program's clock. */
@@ -194,6 +203,9 @@ fun WorkoutRunScreen(
     var coachPace by remember(saved.id) { mutableStateOf(videoPrefs.getFloat("coach_pace:" + saved.id, 1f)) }
     // The coach's size, one setting for every workout (user request 2026-11-24).
     var coachSize by remember { mutableStateOf(videoPrefs.getFloat("coach_size", 1f)) }
+    // Where the runner dragged the coach to, in dp from its usual place (user request 2026-12-07).
+    var coachDx by remember { mutableStateOf(videoPrefs.getFloat("coach_dx", 0f)) }
+    var coachDy by remember { mutableStateOf(videoPrefs.getFloat("coach_dy", 0f)) }
     var videoSeek by remember(saved.id) { mutableStateOf(0) }
     val seekAndFollow: (Long) -> Unit = { ms ->
         onSeek(ms)
@@ -353,9 +365,11 @@ fun WorkoutRunScreen(
         }
     }
 
-    // With no machine connected the only thing to run is the preview, so start in it.
+    // With no machine at all the only thing to run is the preview, so start in it. A treadmill that
+    // is set up but merely disconnected (OpenFit let go of it after a manual run or an idle spell)
+    // is not "no treadmill": Start reconnects to it (user report 2026-12-07).
     LaunchedEffect(saved.id) {
-        if (state.connectionState == ConnectionState.DISCONNECTED && !preview) onPreviewChange(true)
+        if (state.connectionState == ConnectionState.DISCONNECTED && !preview && !hasSavedTreadmill) onPreviewChange(true)
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -497,12 +511,69 @@ fun WorkoutRunScreen(
             persona = coachPersona,
             changeTips = !preview,
             onCaption = { coachCaption = it },
+            distanceMeters = displayState.distanceMeters?.toDouble(),
+            // How far from its usual place across the screen: the further out, the more it turns in
+            // towards the middle (user request 2026-12-07: a scale rather than on/off).
+            lean = run {
+                val halfW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 2f
+                if (coachDx >= 0f) (coachDx / (halfW + 90f - 60f)).coerceIn(0f, 1f)
+                else (coachDx / (halfW - 90f - 60f)).coerceIn(-1f, 0f)
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 // Feet at the bottom edge of the screen (user request 2026-11-24): the feet sit about
                 // 35 dp above the bottom of the coach's view, so the view hangs that far below the edge.
-                .offset(x = (-90).dp, y = (35 * coachSize).dp),
+                // Moved by the runner if they dragged it (user request 2026-12-07).
+                .offset(x = (-90f + coachDx).dp, y = (35 * coachSize + coachDy).dp),
         )
+        // Tapping the video (or the coach standing on it) starts, pauses or carries on the workout.
+        val videoTap: () -> Unit = {
+            when {
+                awaitingStart || countdown > 0 -> Unit
+                !snapshot.isActive && !snapshot.isFinished -> startWithCountdown()
+                snapshot.state == WorkoutEngineState.RUNNING -> onPause()
+                snapshot.state == WorkoutEngineState.PAUSED -> onResume()
+            }
+        }
+        val currentVideoTap by androidx.compose.runtime.rememberUpdatedState(videoTap)
+        if (coach != CoachChoice.OFF) {
+            // Press and hold the coach, then drag it anywhere; the place is kept for every workout
+            // (user request 2026-12-07). It sits above the video's tap layer (zIndex) so the press
+            // reaches it; a quick tap is passed on as a tap on the video, and a long press never
+            // starts or pauses anything. Its bottom stops short of the graph and the control bar
+            // (about 200 dp), so the buttons there stay reachable wherever the coach stands.
+            val screen = androidx.compose.ui.platform.LocalConfiguration.current
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val clearOfBar = 200f
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(x = (-90f + coachDx).dp, y = (35 * coachSize + coachDy - clearOfBar).dp)
+                    .size(width = (240 * coachSize).dp, height = (456 * coachSize - clearOfBar).coerceAtLeast(60f).dp)
+                    .zIndex(1f)
+                    .pointerInput(coachSize) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val held = awaitLongPressOrCancellation(down.id)
+                            if (held == null) {
+                                // Let go before the long press: a tap, passed on to the video.
+                                val up = currentEvent.changes.none { it.pressed }
+                                val moved = currentEvent.changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop }
+                                if (up && !moved) currentVideoTap()
+                                return@awaitEachGesture
+                            }
+                            drag(held.id) { change ->
+                                val d = change.positionChange()
+                                change.consume()
+                                val halfW = screen.screenWidthDp / 2f
+                                coachDx = (coachDx + with(density) { d.x.toDp().value }).coerceIn(-halfW + 60f, halfW - 60f)
+                                coachDy = (coachDy + with(density) { d.y.toDp().value }).coerceIn(-(screen.screenHeightDp - 200f), 0f)
+                            }
+                            videoPrefs.edit().putFloat("coach_dx", coachDx).putFloat("coach_dy", coachDy).apply()
+                        }
+                    },
+            )
+        }
 
         WorkoutHud(
             runCoach = coach,
@@ -511,6 +582,11 @@ fun WorkoutRunScreen(
             // 3D workouts: a scenery button beside the coach button, to change the scene as you run.
             onScenery = if (youtubeId == null && videoUri == null) ({ sceneryOpen = !sceneryOpen }) else null,
             coachSize = coachSize,
+            onCoachResetPlace = if (coachDx != 0f || coachDy != 0f) ({
+                coachDx = 0f
+                coachDy = 0f
+                videoPrefs.edit().remove("coach_dx").remove("coach_dy").apply()
+            }) else null,
             onCoachSize = { size ->
                 coachSize = size
                 videoPrefs.edit().putFloat("coach_size", size).apply()
@@ -585,14 +661,7 @@ fun WorkoutRunScreen(
             matchSpeed = matchSpeed,
             onMatchSpeed = onMatchSpeed,
             skipIntro = if (hasBounds) skipIntro else null,
-            onVideoTap = {
-                when {
-                    awaitingStart || countdown > 0 -> Unit
-                    !snapshot.isActive && !snapshot.isFinished -> startWithCountdown()
-                    snapshot.state == WorkoutEngineState.RUNNING -> onPause()
-                    snapshot.state == WorkoutEngineState.PAUSED -> onResume()
-                }
-            },
+            onVideoTap = videoTap,
             onSkipIntro = { on ->
                 skipIntro = on
                 videoPrefs.edit().putBoolean("skip_intro_outro", on).apply()
