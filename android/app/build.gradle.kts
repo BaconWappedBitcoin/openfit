@@ -13,8 +13,8 @@ android {
         applicationId = "com.ofit.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.5.1"
     }
 
     // Release signing: the key and its passwords live outside the repository. Point
