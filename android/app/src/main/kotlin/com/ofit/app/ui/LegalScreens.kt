@@ -190,7 +190,7 @@ private fun LegalSections() {
 }
 
 /** Where OpenFit's source lives. */
-const val GITHUB_URL = "https://github.com/BaconWappedBitcoin/openfit"
+const val GITHUB_URL = "https://github.com/ionflarelabs/openfit"
 
 /** Donation addresses (user request 2026-11-24); also in README.md. */
 const val DONATE_BITCOIN = "bc1qh82ncrxc0pjszjugmk29gpyswnd0cfsklwr800"

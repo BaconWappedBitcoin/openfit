@@ -205,7 +205,7 @@ class AppUpdater(
         private const val TAG = "OfitUpdate"
         private const val KEY_LATER = "later"
         private const val KEY_LAST = "last_check"
-        const val LATEST = "https://api.github.com/repos/BaconWappedBitcoin/openfit/releases/latest"
+        const val LATEST = "https://api.github.com/repos/ionflarelabs/openfit/releases/latest"
     }
 }
 

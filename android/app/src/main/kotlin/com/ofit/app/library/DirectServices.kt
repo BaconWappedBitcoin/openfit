@@ -70,7 +70,7 @@ internal object Http {
 
 /** The community data in the project's repository (community/ on the main branch), read only. */
 object CommunityRepo {
-    const val RAW = "https://raw.githubusercontent.com/BaconWappedBitcoin/openfit/main/community"
+    const val RAW = "https://raw.githubusercontent.com/ionflarelabs/openfit/main/community"
 
     suspend fun programs(): JSONArray =
         try {
