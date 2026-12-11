@@ -1,0 +1,99 @@
+{
+ "landmarks": [
+  {
+   "seconds": 54,
+   "name": "Rua de Santa Catarina",
+   "fact": "Rua de Santa Catarina is Porto's main pedestrian shopping street, bustling with shops, cafes, and historic buildings."
+  },
+  {
+   "seconds": 390,
+   "name": "Igreja de Santo Ildefonso",
+   "fact": "Built in 1739, this Baroque church is famous for its facade covered in over 11,000 blue azulejo tiles."
+  },
+  {
+   "seconds": 595,
+   "name": "Praça da Batalha",
+   "fact": "Praça da Batalha is a historic square in Porto featuring theaters, monuments, and vibrant outdoor markets."
+  },
+  {
+   "seconds": 915,
+   "name": "Rua 31 de Janeiro",
+   "fact": "Named after the 1891 republican uprising, this steep street connects Batalha to the central downtown area."
+  },
+  {
+   "seconds": 1285,
+   "name": "Igreja dos Congregados",
+   "fact": "Constructed in the 17th century, this church is noted for its tile-adorned facade near São Bento railway station."
+  },
+  {
+   "seconds": 1340,
+   "name": "Avenida dos Aliados",
+   "fact": "Avenida dos Aliados is Porto's grand central avenue, lined with grand Neoclassical and Art Deco architecture."
+  },
+  {
+   "seconds": 1425,
+   "name": "Rua dos Clérigos",
+   "fact": "Rua dos Clérigos is a bustling historic street that leads directly up toward the iconic Clérigos Tower."
+  },
+  {
+   "seconds": 1590,
+   "name": "Rua da Assunção",
+   "fact": "This historic street runs alongside the Clérigos complex in Porto's UNESCO World Heritage city center."
+  },
+  {
+   "seconds": 1680,
+   "name": "Torre dos Clérigos",
+   "fact": "Standing 75 meters tall, this 18th-century Baroque bell tower offers panoramic views over Porto."
+  },
+  {
+   "seconds": 1815,
+   "name": "Largo Amor de Perdição",
+   "fact": "Named after Camilo Castelo Branco's famous novel, this square sits near the former Cadeia da Relação prison."
+  },
+  {
+   "seconds": 1945,
+   "name": "Jardim da Cordoaria",
+   "fact": "This shaded historic park features centuries-old trees, sculptures, and quiet paths near the University of Porto."
+  },
+  {
+   "seconds": 2225,
+   "name": "Praça Parada Leitão",
+   "fact": "Located near the university and Lello Bookstore, this lively plaza frequently hosts historic tram cars."
+  },
+  {
+   "seconds": 2338,
+   "name": "Igreja do Carmo",
+   "fact": "Famous for its massive azulejo tile wall, this 18th-century Rococo church stands twin to the adjacent Carmelitas Church."
+  },
+  {
+   "seconds": 2520,
+   "name": "Praça Gomes Teixeira",
+   "fact": "Also known as Lions Square, this popular plaza centers around the grand 19th-century Fountain of the Lions."
+  },
+  {
+   "seconds": 2555,
+   "name": "Fonte dos Leões",
+   "fact": "Cast in France in the 19th century, this iconic fountain features four winged lions spouting water."
+  },
+  {
+   "seconds": 2665,
+   "name": "Livraria Lello",
+   "fact": "Opened in 1906, this world-renowned bookstore features a stunning Neo-Gothic facade and an ornate crimson staircase."
+  },
+  {
+   "seconds": 2700,
+   "name": "Rua das Carmelitas",
+   "fact": "A lively pedestrian street in central Porto known for housing the famous Livraria Lello."
+  },
+  {
+   "seconds": 2725,
+   "name": "Rua de Galeria de Paris",
+   "fact": "One of Porto's most famous nightlife streets, packed with trendy bars, cafes, and historic architecture."
+  },
+  {
+   "seconds": 2815,
+   "name": "Jardim das Oliveiras",
+   "fact": "An elevated urban green space atop the Passeio dos Clérigos commercial center, planted with ancient olive trees."
+  }
+ ]
+}
