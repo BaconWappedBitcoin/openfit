@@ -182,4 +182,65 @@ class FtmsTreadmillTest {
         assertTrue(l.checkIncline(Double.NaN) is LimitCheck.Refused)
         assertTrue(l.checkSpeed(0.0) is LimitCheck.Accepted) // zero still always gets through
     }
+
+    // ---- Machine Status (0x2ADA), split readings, and the run gate ----
+
+    @Test
+    fun `machine status events are read, with their parameters`() {
+        assertEquals(Ftms.MachineEvent.STOPPED_BY_USER, Ftms.parseMachineStatus(bytes(0x02, 0x01))!!.event)
+        assertEquals(Ftms.MachineEvent.PAUSED_BY_USER, Ftms.parseMachineStatus(bytes(0x02, 0x02))!!.event)
+        assertEquals(Ftms.MachineEvent.STOPPED_BY_SAFETY_KEY, Ftms.parseMachineStatus(bytes(0x03))!!.event)
+        assertEquals(Ftms.MachineEvent.STARTED_BY_USER, Ftms.parseMachineStatus(bytes(0x04))!!.event)
+        assertEquals(Ftms.MachineEvent.CONTROL_LOST, Ftms.parseMachineStatus(bytes(0xFF))!!.event)
+        assertEquals(6.5, Ftms.parseMachineStatus(bytes(0x05, 0x8A, 0x02))!!.targetSpeedKph!!, 1e-9)
+        assertEquals(-1.5, Ftms.parseMachineStatus(bytes(0x06, 0xF1, 0xFF))!!.targetInclinePercent!!, 1e-9)
+        assertEquals(Ftms.MachineEvent.OTHER, Ftms.parseMachineStatus(bytes(0x12))!!.event)
+        assertNull(Ftms.parseMachineStatus(bytes()))
+    }
+
+    @Test
+    fun `a reading split over notifications is joined, and all-zero readings are dropped`() {
+        val joiner = Ftms.TreadmillDataJoiner()
+        // Part 1: More Data set (no speed), distance 1000 m.
+        assertNull(joiner.accept(bytes(0x05, 0x00, 0xE8, 0x03, 0x00)))
+        // Part 2: speed 5.00 km/h, incline 2.0 %.
+        val joined = joiner.accept(bytes(0x08, 0x00, 0xF4, 0x01, 0x14, 0x00, 0x00, 0x00))!!
+        assertEquals(5.0, joined.speedKph!!, 1e-9)
+        assertEquals(1000, joined.distanceMeters)
+        assertEquals(2.0, joined.inclinationPercent!!, 1e-9)
+        // A wake-up burst of zeros says nothing and is dropped; a real 0 km/h with data is kept.
+        assertNull(joiner.accept(bytes(0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)))
+        assertNotNull(joiner.accept(bytes(0x04, 0x00, 0x00, 0x00, 0xE8, 0x03, 0x00)))
+    }
+
+    @Test
+    fun `after the console's STOP or the safety key, no speed is ever sent again until a new start`() = runBlocking {
+        for (event in listOf(Ftms.MachineEvent.STOPPED_BY_USER, Ftms.MachineEvent.STOPPED_BY_SAFETY_KEY, Ftms.MachineEvent.CONTROL_LOST)) {
+            val fake = FakeTreadmill()
+            val s = sink(fake)
+            assertTrue(s.startWorkout(5.0, 0.0))
+            assertTrue(s.onMachineStatus(Ftms.MachineStatus(event)))
+            val before = fake.sent.size
+            assertFalse(s.applyStep(6.0, 1.0))
+            assertEquals(before, fake.sent.size, "$event: a step was sent after the run ended")
+            assertTrue(s.lastRefusal!!.contains("own controls"))
+            // Stop still goes through, and a new start is allowed.
+            assertTrue(s.stopWorkout())
+            assertTrue(s.startWorkout(5.0, 0.0))
+            assertTrue(s.applyStep(6.0, 1.0))
+        }
+    }
+
+    @Test
+    fun `a pause at the console does not end the run, and a status with no run of ours changes nothing`() = runBlocking {
+        val fake = FakeTreadmill()
+        val s = sink(fake)
+        assertFalse(s.onMachineStatus(Ftms.MachineStatus(Ftms.MachineEvent.STOPPED_BY_USER)))
+        s.startWorkout(5.0, 0.0)
+        assertFalse(s.onMachineStatus(Ftms.MachineStatus(Ftms.MachineEvent.PAUSED_BY_USER)))
+        assertTrue(s.ownsRun)
+        fake.sent.clear()
+        assertTrue(s.applyStep(5.0, 0.0))
+        assertEquals(0x07, fake.ops().first()) // resumed with Start first
+    }
 }

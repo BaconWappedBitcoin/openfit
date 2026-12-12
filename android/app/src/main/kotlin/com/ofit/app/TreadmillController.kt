@@ -112,7 +112,8 @@ class TreadmillController(context: Context) {
         readiness = { holder.state.value.readiness },
         arm = {
             ftmsTransport.requestControl().also { granted ->
-                if (granted) holder.update { it.copy(readiness = MachineReadiness.ARMED) }
+                // A machine that grants control again has its safety key back; if not, it refuses the Start.
+                if (granted) holder.update { it.copy(readiness = MachineReadiness.ARMED, safetyKeyOut = false) }
             }
         },
     )
@@ -311,6 +312,9 @@ class TreadmillController(context: Context) {
         const val DEMO_TICK_MILLIS = 250L
         const val SAVED_ADDRESS = "address"
         const val SAVED_NAME = "name"
+        /** Domyos's own protocol service; a Domyos offering it is not really FTMS (qdomyos-zwift). */
+        const val DOMYOS_NATIVE_SERVICE = "49535343-fe7d-4ae5-8fa9-9fafd205e455"
+
         /** Whether the remembered treadmill speaks FTMS (issue #1). */
         const val SAVED_IS_FTMS = "saved_is_ftms"
 
@@ -571,6 +575,17 @@ class TreadmillController(context: Context) {
                     holder.update { it.copy(connectionState = ConnectionState.FAILED, isFtms = true) }
                 }
                 .onSuccess {
+                    // Some Domyos treadmills advertise FTMS but really speak Domyos's own protocol,
+                    // which they offer as a second service (qdomyos-zwift checks the same).
+                    if (device.name.startsWith("domyos", ignoreCase = true) &&
+                        java.util.UUID.fromString(DOMYOS_NATIVE_SERVICE) in ftmsTransport.services
+                    ) {
+                        runCatching { ftmsTransport.disconnect() }
+                        holder.update { it.copy(connectionState = ConnectionState.FAILED) }
+                        _message.value = "${device.name} advertises standard FTMS but uses Domyos's own protocol, " +
+                            "which OpenFit does not support yet. Please tell us on GitHub (issue #1)."
+                        return@onSuccess
+                    }
                     connectedFtms = true
                     workouts.ftmsSink = ftmsSink
                     val speed = ftmsTransport.speedRange.value
@@ -605,8 +620,12 @@ class TreadmillController(context: Context) {
         ftmsJob?.cancel()
         ftmsJob = scope.launch {
             launch {
+                ftmsTransport.machineStatus.collect { onFtmsStatus(it) }
+            }
+            val joiner = com.ofit.protocol.Ftms.TreadmillDataJoiner()
+            launch {
                 ftmsTransport.notifications.collect { bytes ->
-                    val data = com.ofit.protocol.Ftms.parseTreadmillData(bytes) ?: return@collect
+                    val data = joiner.accept(bytes) ?: return@collect
                     holder.update { state ->
                         val speed = data.speedKph ?: state.actualSpeedKph
                         state.copy(
@@ -630,6 +649,39 @@ class TreadmillController(context: Context) {
                     ftmsJob?.cancel()
                 }
             }
+        }
+    }
+
+    /**
+     * The FTMS machine reported something about itself. Its own STOP, the safety key, a reset or a
+     * lost control end OpenFit's run: the workout ends and nothing more is sent. A pause at the
+     * console pauses the workout. A start at the console that OpenFit did not ask for means someone
+     * is using it by hand, so the app keeps its hands off, as with the console (spec 007).
+     */
+    private fun onFtmsStatus(status: com.ofit.protocol.Ftms.MachineStatus) {
+        val event = status.event
+        val endedOurRun = ftmsSink.onMachineStatus(status)
+        holder.update { state ->
+            when (event) {
+                com.ofit.protocol.Ftms.MachineEvent.STOPPED_BY_SAFETY_KEY -> state.copy(safetyKeyOut = true)
+                com.ofit.protocol.Ftms.MachineEvent.CONTROL_LOST,
+                com.ofit.protocol.Ftms.MachineEvent.RESET -> state.copy(readiness = MachineReadiness.READ_ONLY)
+                com.ofit.protocol.Ftms.MachineEvent.STARTED_BY_USER ->
+                    if (ftmsSink.ownsRun) state.copy(safetyKeyOut = false) else state.copy(readiness = MachineReadiness.BUSY_LOCAL, safetyKeyOut = false)
+                com.ofit.protocol.Ftms.MachineEvent.STOPPED_BY_USER ->
+                    if (state.readiness == MachineReadiness.BUSY_LOCAL) state.copy(readiness = MachineReadiness.READ_ONLY) else state
+                else -> state
+            }
+        }
+        if (endedOurRun && workouts.snapshot.value.isActive) {
+            workouts.abandon()
+            _message.value = when (event) {
+                com.ofit.protocol.Ftms.MachineEvent.STOPPED_BY_SAFETY_KEY -> "The safety key was pulled, so the workout ended."
+                com.ofit.protocol.Ftms.MachineEvent.CONTROL_LOST -> "The treadmill took control back, so the workout ended."
+                else -> "The treadmill was stopped at the console, so the workout ended."
+            }
+        } else if (event == com.ofit.protocol.Ftms.MachineEvent.PAUSED_BY_USER && workouts.snapshot.value.isActive) {
+            workouts.pause()
         }
     }
 

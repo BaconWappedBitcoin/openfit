@@ -66,6 +66,19 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
     /** Link errors worth showing to the user. */
     val errors: Flow<String> = _errors.asSharedFlow()
 
+    private val _machineStatus = MutableSharedFlow<Ftms.MachineStatus>(extraBufferCapacity = 16)
+
+    /**
+     * Fitness Machine Status (0x2ADA), when the machine has it: its own STOP or pause, the safety
+     * key, a start at the console, or control taken away. Learnt from pyftms (dudanov).
+     */
+    val machineStatus: Flow<Ftms.MachineStatus> = _machineStatus.asSharedFlow()
+
+    /** The services the device offers, known once it has connected. */
+    @Volatile
+    var services: Set<UUID> = emptySet()
+        private set
+
     private val _speedRange = MutableStateFlow<Ftms.Range?>(null)
     private val _inclinationRange = MutableStateFlow<Ftms.Range?>(null)
 
@@ -75,6 +88,14 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
     private var gatt: BluetoothGatt? = null
     private var controlPoint: BluetoothGattCharacteristic? = null
     private var treadmillData: BluetoothGattCharacteristic? = null
+    private var statusChar: BluetoothGattCharacteristic? = null
+
+    /**
+     * Whether the control point can answer (indicate or notify). Most do, as FTMS requires; for one
+     * that cannot, a confirmed write is taken as accepted (qdomyos-zwift drives such machines).
+     */
+    @Volatile
+    private var controlPointAnswers = true
 
     private var linked = CompletableDeferred<Unit>()
     private var ready = CompletableDeferred<Unit>()
@@ -220,6 +241,7 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
             val status = withTimeoutOrNull(WRITE_TIMEOUT_MILLIS) { wrote.await() }
                 ?: error("no write confirmation for command 0x%02x".format(opcode))
             check(status == BluetoothGatt.GATT_SUCCESS) { "write failed (status $status)" }
+            if (!controlPointAnswers) return@withLock Ftms.Response(opcode, Ftms.Response.Result.SUCCESS)
 
             val response = withTimeoutOrNull(RESPONSE_TIMEOUT_MILLIS) { replied.await() }
                 ?: error("no answer to command 0x%02x".format(opcode))
@@ -236,6 +258,7 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
         gatt = null
         controlPoint = null
         treadmillData = null
+        statusChar = null
         subscriptions.clear()
     }
 
@@ -292,6 +315,10 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
                 _notifications.tryEmit(value)
             }
             controlPoint?.uuid -> handleAnswer(value)
+            statusChar?.uuid -> Ftms.parseMachineStatus(value)?.let {
+                Log.i(TAG, "FTMS machine status <- ${hex(value)} ($it)")
+                _machineStatus.tryEmit(it)
+            }
             else -> Log.w(TAG, "FTMS bytes from unexpected characteristic $uuid")
         }
     }
@@ -355,16 +382,24 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
                 return
             }
 
+            services = g.services.map { it.uuid }.toSet()
             controlPoint = cp
             treadmillData = tm
             subscriptions.clear()
             subscriptions.addLast(tm to BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-            val cpValue = if ((cp.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0) {
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-            } else {
-                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            val indicates = (cp.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+            val notifies = (cp.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+            controlPointAnswers = indicates || notifies
+            if (controlPointAnswers) {
+                subscriptions.addLast(
+                    cp to if (indicates) BluetoothGattDescriptor.ENABLE_INDICATION_VALUE else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE,
+                )
             }
-            subscriptions.addLast(cp to cpValue)
+            val st = service.getCharacteristic(UUID.fromString(Ftms.MACHINE_STATUS))
+            if (st != null && (st.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                statusChar = st
+                subscriptions.addLast(st to BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            }
             writeNextSubscription(g)
         }
 
