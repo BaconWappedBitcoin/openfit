@@ -19,6 +19,7 @@ object Ftms {
     val INDOOR_BIKE_DATA = uuid(0x2AD2)
     val TREADMILL_DATA = uuid(0x2ACD)
     val TRAINING_STATUS = uuid(0x2AD3)
+    val SUPPORTED_SPEED_RANGE = uuid(0x2AD4)
     val SUPPORTED_INCLINATION_RANGE = uuid(0x2AD5)
     val SUPPORTED_RESISTANCE_RANGE = uuid(0x2AD6)
     val SUPPORTED_POWER_RANGE = uuid(0x2AD8)
@@ -71,6 +72,58 @@ object Ftms {
         return BikeData(speed, avgSpeed, cadence, avgCadence, distance, resistance, power, avgPower, kcal, heart, elapsed, remaining)
     }
 
+    // --- Treadmill Data (0x2ACD) ---
+    // From the FTMS treadmill fork by cth35 (github.com/cth35/openfit, issue #1), tested on a Domyos Run 500.
+
+    /** A reading from a treadmill. Absent fields are null (the treadmill did not send them). */
+    data class TreadmillData(
+        val speedKph: Double? = null,
+        val averageSpeedKph: Double? = null,
+        val distanceMeters: Int? = null,
+        val inclinationPercent: Double? = null,
+        val rampAngleDegree: Double? = null,
+        val totalKcal: Int? = null,
+        val heartRateBpm: Int? = null,
+        val elapsedSeconds: Int? = null,
+        val remainingSeconds: Int? = null,
+    )
+
+    /** Parse a Treadmill Data notification (0x2ACD); null if too short for what its flags promise. */
+    fun parseTreadmillData(bytes: ByteArray): TreadmillData? {
+        if (bytes.size < 2) return null
+        val r = Reader(bytes)
+        val flags = r.u16() ?: return null
+        fun has(bit: Int) = flags and (1 shl bit) != 0
+
+        // Bit 0 clear means "more data": the instantaneous speed (0.01 km/h) is present.
+        val speed = if (!has(0)) (r.u16() ?: return null) * 0.01 else null
+        val avgSpeed = if (has(1)) (r.u16() ?: return null) * 0.01 else null
+        val distance = if (has(2)) r.u24() ?: return null else null
+        var inclination: Double? = null
+        var rampAngle: Double? = null
+        if (has(3)) {
+            inclination = (r.s16() ?: return null) * 0.1
+            rampAngle = (r.s16() ?: return null) * 0.1
+        }
+        if (has(4)) {
+            r.u16() ?: return null // positive elevation gain
+            r.u16() ?: return null // negative elevation gain
+        }
+        if (has(5)) r.u8() ?: return null // instantaneous pace
+        if (has(6)) r.u8() ?: return null // average pace
+        var kcal: Int? = null
+        if (has(7)) {
+            kcal = r.u16() ?: return null
+            r.u16() ?: return null // per hour
+            r.u8() ?: return null // per minute
+        }
+        val heart = if (has(8)) r.u8() ?: return null else null
+        if (has(9)) r.u8() ?: return null // metabolic equivalent
+        val elapsed = if (has(10)) r.u16() ?: return null else null
+        val remaining = if (has(11)) r.u16() ?: return null else null
+        return TreadmillData(speed, avgSpeed, distance, inclination, rampAngle, kcal, heart, elapsed, remaining)
+    }
+
     // --- Feature (0x2ACC) and the supported ranges ---
 
     /** What the machine can report and what it lets a client set. */
@@ -102,6 +155,13 @@ object Ftms {
 
     /** Supported Inclination Range (0x2AD5): percent, 0.1 resolution. */
     fun parseInclinationRange(bytes: ByteArray): Range? = rangeOf(bytes, 0.1)
+
+    /** Supported Speed Range (0x2AD4): km/h, 0.01 resolution, all unsigned. */
+    fun parseSpeedRange(bytes: ByteArray): Range? {
+        if (bytes.size < 6) return null
+        val r = Reader(bytes)
+        return Range((r.u16() ?: return null) * 0.01, (r.u16() ?: return null) * 0.01, (r.u16() ?: return null) * 0.01)
+    }
 
     private fun rangeOf(bytes: ByteArray, unit: Double): Range? {
         if (bytes.size < 6) return null

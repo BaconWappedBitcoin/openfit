@@ -23,6 +23,9 @@ data class SafetyLimits(
         // Refusing it once the machine's minimum was known left the belt running on Pause
         // (found live, 2026-11-23).
         if (speedKph == 0.0) return LimitCheck.Accepted
+        // NaN compares false with everything, so it would pass every check below: refuse it first.
+        if (!speedKph.isFinite()) return LimitCheck.Refused(Refusal.ABOVE_SPEED_CEILING)
+        if (speedKph < 0.0) return LimitCheck.Refused(Refusal.BELOW_MACHINE_MINIMUM)
         if (speedKph > maxSpeedKph) return LimitCheck.Refused(Refusal.ABOVE_SPEED_CEILING)
         val machineMin = machineMinSpeedKph
         if (machineMin != null && speedKph < machineMin) {
@@ -37,6 +40,7 @@ data class SafetyLimits(
 
     /** Validate a target incline against the user ceiling and the machine's reported limits. */
     fun checkIncline(inclinePercent: Double): LimitCheck {
+        if (!inclinePercent.isFinite()) return LimitCheck.Refused(Refusal.ABOVE_INCLINE_CEILING)
         if (inclinePercent > maxInclinePercent) {
             return LimitCheck.Refused(Refusal.ABOVE_INCLINE_CEILING)
         }

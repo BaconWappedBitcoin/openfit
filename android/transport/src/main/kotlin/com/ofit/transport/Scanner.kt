@@ -52,8 +52,10 @@ class Scanner(private val context: Context) {
         val name: String,
         val address: String,
         val rssi: Int,
-        /** Whether the name looks like an iFit console. */
+        /** Whether the name looks like an iFit console, or the device offers FTMS. */
         val isConsole: Boolean = false,
+        /** Whether the device advertises the standard Fitness Machine Service (FTMS, 0x1826). */
+        val isFtms: Boolean = false,
     )
 
     /** Whether the device has the Bluetooth permissions it needs. */
@@ -103,7 +105,9 @@ class Scanner(private val context: Context) {
                     val name = runCatching { device.name }.getOrNull()
                         ?: runCatching { result.scanRecord?.deviceName }.getOrNull()
                         ?: UNNAMED
-                    trySend(deviceOf(name, device.address, result.rssi))
+                    // FTMS (issue #1): the exact 16-bit service 0x1826, not any id that happens to contain it.
+                    val hasFtms = result.scanRecord?.serviceUuids?.any { it.uuid.toString().equals(FTMS_SERVICE, ignoreCase = true) } == true
+                    trySend(deviceOf(name, device.address, result.rssi, hasFtms))
                 }
             }
 
@@ -172,11 +176,13 @@ class Scanner(private val context: Context) {
         }
     }
 
-    private fun deviceOf(name: String, address: String, rssi: Int) = Device(
+    private fun deviceOf(name: String, address: String, rssi: Int, isFtms: Boolean = false) = Device(
         name = name,
         address = address,
         rssi = rssi,
-        isConsole = Gatt.looksLikeConsole(name),
+        isConsole = Gatt.looksLikeConsole(name) || isFtms,
+        // An iFit console that also advertises FTMS keeps its own, tested protocol.
+        isFtms = isFtms && !Gatt.looksLikeConsole(name),
     )
 
     /**
@@ -201,5 +207,8 @@ class Scanner(private val context: Context) {
          * calling every one of them "I_TL" would offer a stranger's phone as an iFit console.
          */
         const val UNNAMED: String = "(no name)"
+
+        /** The standard Fitness Machine Service (FTMS, 0x1826) as a full 128-bit id. */
+        const val FTMS_SERVICE: String = "00001826-0000-1000-8000-00805f9b34fb"
     }
 }
