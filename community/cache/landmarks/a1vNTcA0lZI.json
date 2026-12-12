@@ -1,0 +1,24 @@
+{
+ "landmarks": [
+  {
+   "seconds": 0,
+   "name": "Casa Lleó Morera",
+   "fact": "Designed by architect Lluís Domènech i Montaner, it is a renowned Modernist building on Barcelona's Block of Discord."
+  },
+  {
+   "seconds": 625,
+   "name": "La Monumental",
+   "fact": "Opened in 1914, this historic venue was the last active bullring in Catalonia before bullfighting was banned."
+  },
+  {
+   "seconds": 3485,
+   "name": "Bac de Roda Bridge",
+   "fact": "Designed by Santiago Calatrava, this iconic white arch bridge was built between 1985 and 1987."
+  },
+  {
+   "seconds": 4060,
+   "name": "Basílica de la Sagrada Família",
+   "fact": "Antoni Gaudí's famed masterpiece minor basilica has been under construction since 1882 and is a UNESCO World Heritage Site."
+  }
+ ]
+}
