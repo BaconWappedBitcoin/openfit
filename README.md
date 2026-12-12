@@ -1,7 +1,7 @@
 # OpenFit
 
-**Free, open-source treadmill (and, soon, bike) control for Android tablets.** Run scenic video workouts, training plans
-and your own programs on a compatible treadmill over Bluetooth, with a virtual coach, heart-rate zones
+**Free, open-source treadmill (and, soon, bike) control for Android tablets.** Run scenic video workouts, series,
+training plans and your own programs on a compatible treadmill over Bluetooth, with a virtual coach, heart-rate zones
 and no subscription, no account and no ads.
 
 ![The OpenFit workout screen: a Paris running video with the coach, speed and incline cards and the workout profile](docs/screenshots/workout.jpg)
@@ -10,7 +10,25 @@ and no subscription, no account and no ads.
 >
 > 💬 **Community:** questions, workouts and ideas on [r/OpenFitHome](https://www.reddit.com/r/OpenFitHome).
 
-## What's new in 0.5.0
+## What's new
+
+- **Series.** Numbered sets of video workouts that belong together, done in any order and at your own
+  pace, with no weeks to keep to. Six come built in, each with a hand-checked walking, running or hiking
+  video for every stop:
+  - **Walk to run: Portugal** (30 workouts, beginner): from walking to 20 minutes of running, Porto to Lisbon.
+  - **Italy on foot** (20, beginner): brisk walks from Rome to Turin, some over gentle hills.
+  - **Run Japan** (20, intermediate): easy runs, tempo runs and intervals from Tokyo to Okinawa.
+  - **5K through Spain** (16, beginner): run-walk building to a full 5 km, Barcelona to Santiago.
+  - **Swiss Alps hikes** (15, intermediate): uphill walks at 5 to 10 % incline, Zermatt to Gornergrat.
+  - **National parks hikes** (16, advanced): rolling trails and long climbs in the American West.
+
+  Each series shows every video with its number, length and a tick once done, and suggests what's up
+  next. Search the Series menu and filter it by type, level and where a series came from.
+- **Make and share your own series** from your saved workouts, and find other people's in the
+  community library. Keep one on the tablet, or report one. Shared series pass the same automatic checks
+  as shared workouts.
+
+### 0.5.0
 
 - **Share with Zwift and other apps.** A switch on Devices makes the tablet show up as a Bluetooth
   treadmill ("OpenFit Treadmill") that Zwift, Kinomap and other fitness apps can pair with. It sends
@@ -78,6 +96,8 @@ may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
 - **Cycling.** Power-based ride workouts, video rides and a bike simulator, with a cyclist coach.
 - **Virtual coach.** A 3D runner on screen paces you, checks in every minute, calls out changes and tells
   you about the place you're running through. Design your own in the coach designer.
+- **Series.** Six built-in series through Portugal, Italy, Japan, Spain, the Swiss Alps and America's
+  national parks, a video for every stop, done in any order; make your own and share them.
 - **Training plans.** Walking habit, Walk to run, Hill strength, and 5K, 10K, half-marathon and marathon
   plans, on the days you choose, with a reminder and a "Today's session" card on Home.
 - **Intensity.** Any workout, video ones included, at Gentle, Easy, Standard, Hard or Hardest. Each
@@ -94,7 +114,7 @@ may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
   Bluetooth (read-only: nothing they send can move the belt).
 
 **Community**
-- A community library of shared workouts, with ratings, filters and a pre-scanned set of scenery runs.
+- A community library of shared workouts and series, with ratings, filters and a pre-scanned set of scenery runs.
 - Sharing is moderated automatically (word filter, YouTube safety check, reports), with no one to approve.
 
 **Safety and privacy**
@@ -110,6 +130,8 @@ may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
 |---|---|
 | ![Home: the featured workout, this week's progress, streak and treadmill status](docs/screenshots/home.jpg) | ![Browse: workouts by scenery, effort and type](docs/screenshots/browse.jpg) |
 | **Home** | **Browse** |
+| ![The Series menu: built-in series with search and filters by type, level and source](docs/screenshots/series.jpg) | ![The Swiss Alps hikes series: every stop's video, numbered, with one done and the next one up](docs/screenshots/series-detail.jpg) |
+| **Series** | **A series: Swiss Alps hikes** |
 | ![Training plans from a walking habit to the marathon](docs/screenshots/plans.jpg) | ![History with personal bests, the monthly challenge and achievement badges](docs/screenshots/history.jpg) |
 | **Training plans** | **History and achievements** |
 | ![Quick start with colour presets, a goal and the workout's shape](docs/screenshots/quickstart.jpg) | ![The community library of shared workouts](docs/screenshots/community.jpg) |

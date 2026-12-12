@@ -198,6 +198,7 @@ fun OfitApp(
             AppScreen.Browse -> onNavigate(AppScreen.Home)
             AppScreen.CoachDesigner -> onNavigate(AppScreen.Home)
             AppScreen.Plans -> onNavigate(AppScreen.Home)
+            AppScreen.Series -> onNavigate(AppScreen.Home)
             AppScreen.VideoSearch -> {
                 controller.library.clearAnalysis()
                 onNavigate(searchFrom)
@@ -341,6 +342,16 @@ fun OfitApp(
                 onStart = { program ->
                     controller.workouts.clearFinished()
                     onNavigate(AppScreen.Run(planOneOff(program, limits)))
+                },
+                onBack = { onNavigate(AppScreen.Home) },
+            )
+
+            AppScreen.Series -> com.ofit.app.workout.SeriesScreen(
+                history = controller.history.entries.collectAsState().value,
+                saved = workouts,
+                onStart = { workout ->
+                    controller.workouts.clearFinished()
+                    startSeriesWorkout(context, drawerScope, workout, limits, onNavigate)
                 },
                 onBack = { onNavigate(AppScreen.Home) },
             )
@@ -1674,3 +1685,59 @@ private fun TreadmillHero(name: String, limits: SafetyLimits, onConnect: () -> U
 /** A training plan session as a one-off workout: not saved to My workouts; History records it by name. */
 private fun planOneOff(program: com.ofit.protocol.WorkoutProgram, limits: com.ofit.protocol.SafetyLimits) =
     com.ofit.app.data.SavedWorkout(id = "plan-session", program = program.fitTo(limits), updatedAtMillis = System.currentTimeMillis())
+
+/**
+ * A series workout as a one-off: not saved to My workouts; History records it by name. Each gets an
+ * id of its own ([seriesVideoKey]), so the video found for its place stays with that workout.
+ */
+private fun seriesOneOff(workout: com.ofit.protocol.Series.Workout, limits: com.ofit.protocol.SafetyLimits) =
+    com.ofit.app.data.SavedWorkout(
+        id = com.ofit.app.workout.seriesWorkoutId(workout),
+        program = workout.program.fitTo(limits),
+        updatedAtMillis = System.currentTimeMillis(),
+    )
+
+/**
+ * Start a series workout. With no video yet, first look for a walking video of its place (user
+ * request 2026-12-11: a different city every workout) and keep it for that workout. With no search
+ * available (no key or server) or nothing found within a few seconds, it starts without a video,
+ * as any other workout does, and one can be picked on the workout screen.
+ */
+private fun startSeriesWorkout(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    workout: com.ofit.protocol.Series.Workout,
+    limits: com.ofit.protocol.SafetyLimits,
+    onNavigate: (AppScreen) -> Unit,
+) {
+    val saved = seriesOneOff(workout, limits)
+    val prefs = context.getSharedPreferences("ofit_videos", android.content.Context.MODE_PRIVATE)
+    // A series that names its video (one made from saved workouts) uses it as it is.
+    if (prefs.getString("yt:" + saved.id, null) == null && workout.videoId != null) {
+        prefs.edit().putString("yt:" + saved.id, workout.videoId).apply()
+    }
+    val place = workout.place
+    if (place == null || prefs.getString("yt:" + saved.id, null) != null) {
+        onNavigate(AppScreen.Run(saved))
+        return
+    }
+    android.widget.Toast.makeText(context, "Finding a walk through ${place.name}…", android.widget.Toast.LENGTH_SHORT).show()
+    scope.launch {
+        val api = com.ofit.app.library.LibraryApi.shared
+        val needed = saved.program.totalDurationSeconds
+        // Only a video whose title names the place and is a walk, not a drive or a drone flight
+        // (TourVideos); a second, plainer search if the first finds none.
+        suspend fun look(query: String) = if (api == null) null else kotlinx.coroutines.withTimeoutOrNull(12_000) {
+            runCatching { api.search(query) }.getOrDefault(emptyList())
+        }.orEmpty().map { com.ofit.protocol.TourVideos.Hit(it.id, it.title, it.durationSeconds) }
+            .let { com.ofit.protocol.TourVideos.choose(it, place, needed) }
+        val pick = look(place.videoQuery) ?: look("${place.name} ${place.country} walk")
+        if (pick != null) {
+            prefs.edit().putString("yt:" + saved.id, pick.id).apply()
+            android.util.Log.i("ofit-series", "${place.name}: ${pick.title} (${pick.durationSeconds} s)")
+        } else {
+            android.widget.Toast.makeText(context, "No video found for ${place.name}; you can pick one on the workout screen.", android.widget.Toast.LENGTH_LONG).show()
+        }
+        onNavigate(AppScreen.Run(saved))
+    }
+}

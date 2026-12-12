@@ -19,6 +19,7 @@ import { Redis } from "@upstash/redis";
 import { createHmac, randomBytes } from "node:crypto";
 import type { Program } from "./program.js";
 import type { WindowReading } from "./build.js";
+import type { Series } from "./series.js";
 import { GitHubStore, type JsonStore, repoConfigured, update } from "./repo.js";
 
 export interface StoredProgram {
@@ -194,6 +195,90 @@ export async function vote(id: string, voter: string, stars: number): Promise<St
   await r.set(`program:${id}`, p);
   await r.zadd("programs:top", { score: ratingScore(p.ratingSum, p.ratingCount), member: id });
   return p;
+}
+
+// --- Series (user request 2026-12-11): numbered lists of workouts, shared like workouts ----------
+//   repository: community/series.json (StoredSeries[]), community/reports/series-<id>.json
+//   Redis:      series:<id>, series:new (sorted set by publish time), reports:series:<id>
+
+export interface StoredSeries {
+  id: string;
+  series: Series;
+  createdAt: number;
+  hidden?: { at: number; reason: string };
+}
+
+const SERIES = "series.json";
+
+export async function saveSeries(s: StoredSeries) {
+  const store = repoStore();
+  if (store) {
+    await update<StoredSeries[]>(store, SERIES, [], `community: share series "${s.series.name}"`, (all) => [...all, s]);
+    return;
+  }
+  const r = db();
+  await r.set(`series:${s.id}`, s);
+  await r.zadd("series:new", { score: s.createdAt, member: s.id });
+}
+
+export async function getSeries(id: string, includeHidden = false): Promise<StoredSeries | null> {
+  const store = repoStore();
+  let s: StoredSeries | null;
+  if (store) {
+    s = ((await store.read<StoredSeries[]>(SERIES))?.value ?? []).find((x) => x.id === id) ?? null;
+  } else {
+    s = (await db().get<StoredSeries>(`series:${id}`)) ?? null;
+  }
+  return s && (includeHidden || !s.hidden) ? s : null;
+}
+
+/** Shared series, newest first, hidden ones left out. */
+export async function listSeries(offset: number, limit: number): Promise<StoredSeries[]> {
+  const store = repoStore();
+  if (store) {
+    const all = ((await store.read<StoredSeries[]>(SERIES))?.value ?? []).filter((s) => !s.hidden);
+    return [...all].sort((a, b) => b.createdAt - a.createdAt).slice(offset, offset + limit);
+  }
+  const r = db();
+  const ids = await r.zrange<string[]>("series:new", offset, offset + limit - 1, { rev: true });
+  if (ids.length === 0) return [];
+  const rows = await r.mget<(StoredSeries | null)[]>(...ids.map((i) => `series:${i}`));
+  return rows.filter((x): x is StoredSeries => x !== null && !x.hidden);
+}
+
+export async function hideSeries(id: string, reason: string): Promise<void> {
+  const hidden = { at: Date.now(), reason };
+  const store = repoStore();
+  if (store) {
+    await update<StoredSeries[]>(store, SERIES, [], `community: hide series ${id} (${reason})`, (all) => {
+      const s = all.find((x) => x.id === id);
+      if (!s || s.hidden) return undefined;
+      s.hidden = hidden;
+      return all;
+    });
+    return;
+  }
+  const r = db();
+  const s = await r.get<StoredSeries>(`series:${id}`);
+  if (!s || s.hidden) return;
+  await r.set(`series:${id}`, { ...s, hidden });
+  await r.zrem("series:new", id);
+}
+
+/** One report per install per series. How many different people have reported it, or null if there is none. */
+export async function reportSeries(id: string, voter: string, reason: string): Promise<number | null> {
+  if (!(await getSeries(id))) return null;
+  const store = repoStore();
+  if (store) {
+    const all = await update<Record<string, string>>(store, `reports/series-${id}.json`, {}, `community: report series ${id}`, (v) => ({
+      ...v,
+      [publicVoter(voter)]: reason,
+    }));
+    return Object.keys(all ?? {}).length;
+  }
+  const r = db();
+  await r.hset(`reports:series:${id}`, { [voter]: reason });
+  return await r.hlen(`reports:series:${id}`);
 }
 
 // --- Caches -------------------------------------------------------------------------------------

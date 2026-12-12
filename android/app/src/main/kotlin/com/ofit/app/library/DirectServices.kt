@@ -79,6 +79,14 @@ object CommunityRepo {
             throw LibraryException("The community library could not be read (HTTP ${e.status}).")
         }
 
+    /** Shared series (StoredSeries[]: id, series, createdAt, hidden?), or an empty list before any. */
+    suspend fun series(): JSONArray =
+        try {
+            Http.get("$RAW/series.json")?.let { JSONArray(it) } ?: JSONArray()
+        } catch (e: Http.HttpStatus) {
+            throw LibraryException("The community series could not be read (HTTP ${e.status}).")
+        }
+
     /** A cached AI result for [videoId] (kind: analysis, facts20, landmarks), or null. */
     suspend fun cache(kind: String, videoId: String): String? {
         if (!Regex("^[A-Za-z0-9_-]{11}$").matches(videoId)) return null

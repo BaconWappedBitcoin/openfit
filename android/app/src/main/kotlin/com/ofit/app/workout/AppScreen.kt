@@ -47,6 +47,9 @@ sealed interface AppScreen {
     /** Training plans with a schedule and reminders (P11/P12). */
     data object Plans : AppScreen
 
+    /** Series: numbered lists of video workouts done in any order, like a trainer's tour of a country. */
+    data object Series : AppScreen
+
     /** The coach designer: how the virtual coach looks. */
     data object CoachDesigner : AppScreen
 

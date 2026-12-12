@@ -36,6 +36,32 @@ data class LibraryEntry(
     val score: Double = rating,
 )
 
+/** A series in the community library, without its workouts' steps. */
+data class SeriesEntry(
+    val id: String,
+    val name: String,
+    val detail: String,
+    val kind: com.ofit.protocol.Series.Kind,
+    val level: com.ofit.protocol.Series.Level,
+    val country: String?,
+    val workouts: Int,
+    val minutes: Int,
+    /** The workouts' titles, for searching. */
+    val titles: List<String>,
+    /** A video of one of its workouts, for its picture. */
+    val videoId: String?,
+) {
+    /** Whether every word of [query] is in its name, description, country, type, level or a workout's title. */
+    fun matches(query: String): Boolean {
+        val words = com.ofit.protocol.Series.plain(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return true
+        val text = com.ofit.protocol.Series.plain(
+            listOfNotNull(name, detail, country, kind.label, level.label, "community").joinToString(" ") + " " + titles.joinToString(" "),
+        )
+        return words.all { text.contains(it) }
+    }
+}
+
 /** What the analysis of a video produced, before the user has decided to keep it. */
 data class Analysis(
     val program: WorkoutProgram,
@@ -182,6 +208,84 @@ class LibraryApi(
         // The sharer's own Gemini key, if any, lets the server add an AI look to its checks.
         return request("POST", "/api/programs", body, extraHeaders = keyHeader()).getString("id")
     }
+
+    // ---- Series (user request 2026-12-11) ------------------------------------------------------
+
+    /** Shared series, newest first. Without the server, read from the project's repository. */
+    suspend fun listSeries(): List<SeriesEntry> {
+        if (!useServer()) {
+            return CommunityRepo.series().objects()
+                .filter { !it.has("hidden") }
+                .sortedByDescending { it.optLong("createdAt") }
+                .take(50)
+                .mapNotNull { runCatching { seriesEntryOf(it.getString("id"), it.getJSONObject("series")) }.getOrNull() }
+        }
+        val json = request("GET", "/api/series?limit=50")
+        return json.getJSONArray("series").objects().mapNotNull { o ->
+            runCatching {
+                SeriesEntry(
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    detail = o.optString("detail"),
+                    kind = enumOr(o.optString("kind"), com.ofit.protocol.Series.Kind.WALKING),
+                    level = enumOr(o.optString("level"), com.ofit.protocol.Series.Level.BEGINNER),
+                    country = if (o.isNull("country")) null else o.optString("country").ifEmpty { null },
+                    workouts = o.getInt("workouts"),
+                    minutes = o.optInt("minutes"),
+                    titles = o.optJSONArray("titles")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+                    videoId = if (o.isNull("videoId")) null else o.optString("videoId").ifEmpty { null },
+                )
+            }.getOrNull()
+        }
+    }
+
+    /** One shared series with all its workouts. */
+    suspend fun getSeries(id: String): com.ofit.protocol.Series.Show {
+        val body = if (!useServer()) {
+            CommunityRepo.series().objects().firstOrNull { it.optString("id") == id && !it.has("hidden") }?.getJSONObject("series")
+                ?: throw LibraryException("That series is no longer in the community library.")
+        } else {
+            request("GET", "/api/series/" + URLEncoder.encode(id, "UTF-8")).getJSONObject("series")
+        }
+        return try {
+            com.ofit.protocol.SeriesCodec.decode(body.toString(), "community-$id", com.ofit.protocol.Series.Source.COMMUNITY, communityId = id)
+        } catch (e: com.ofit.protocol.WorkoutCodecException) {
+            throw LibraryException("That series could not be read: ${e.message}")
+        }
+    }
+
+    /** Share a series with the community; its new id. The server checks every text and video first. */
+    suspend fun publishSeries(show: com.ofit.protocol.Series.Show): String {
+        if (!useServer()) noServer("Sharing")
+        val body = JSONObject().put("series", JSONObject(com.ofit.protocol.SeriesCodec.encode(show)))
+        return request("POST", "/api/series", body, extraHeaders = keyHeader()).getString("id")
+    }
+
+    /** Report a shared series; true if it is now hidden. */
+    suspend fun reportSeries(id: String, reason: String): Boolean {
+        if (!useServer()) noServer("Reporting")
+        val path = "/api/series/" + URLEncoder.encode(id, "UTF-8") + "/report"
+        return request("POST", path, JSONObject().put("reason", reason)).optBoolean("hidden")
+    }
+
+    private fun seriesEntryOf(id: String, s: JSONObject): SeriesEntry {
+        val workouts = s.getJSONArray("workouts").objects()
+        return SeriesEntry(
+            id = id,
+            name = s.getString("name"),
+            detail = s.optString("detail"),
+            kind = enumOr(s.optString("kind"), com.ofit.protocol.Series.Kind.WALKING),
+            level = enumOr(s.optString("level"), com.ofit.protocol.Series.Level.BEGINNER),
+            country = if (s.isNull("country")) null else s.optString("country").ifEmpty { null },
+            workouts = workouts.size,
+            minutes = workouts.sumOf { w -> w.optJSONArray("steps")?.objects()?.sumOf { it.optInt("durationSeconds") } ?: 0 } / 60,
+            titles = workouts.map { it.optString("title") },
+            videoId = workouts.firstNotNullOfOrNull { w -> if (w.isNull("videoId")) null else w.optString("videoId").ifEmpty { null } },
+        )
+    }
+
+    private inline fun <reified E : Enum<E>> enumOr(name: String, fallback: E): E =
+        enumValues<E>().firstOrNull { it.name == name } ?: fallback
 
     /** Report a community workout; true if it is now hidden. */
     suspend fun report(id: String, reason: String): Boolean {

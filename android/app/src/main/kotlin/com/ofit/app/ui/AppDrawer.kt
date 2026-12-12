@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Favorite
@@ -123,6 +124,7 @@ fun AppDrawerContent(
             Item("Home", Icons.Filled.Home, current == AppScreen.Home) { onGo(AppScreen.Home) }
             Item("Quick start", Icons.Filled.Bolt, current == AppScreen.QuickStart) { onGo(AppScreen.QuickStart) }
             Item("Workouts", Icons.AutoMirrored.Filled.List, current == AppScreen.Workouts || current == AppScreen.Rides || current is AppScreen.Ride || current == AppScreen.RideVideos || current == AppScreen.BikeSimulator) { onGo(AppScreen.Workouts) }
+            Item("Series", Icons.Filled.VideoLibrary, current == AppScreen.Series) { onGo(AppScreen.Series) }
             Item("Virtual routes", Icons.Filled.Terrain, current is AppScreen.Trails || current == AppScreen.RideTrails) { onGo(AppScreen.Trails()) }
             Item("Manual control", Icons.Filled.Tune, current == AppScreen.ManualControl) { onGo(AppScreen.ManualControl) }
 
