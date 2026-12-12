@@ -1,0 +1,54 @@
+{
+ "landmarks": [
+  {
+   "seconds": 65,
+   "name": "Grindelwald Reformed Church",
+   "fact": "This historic Swiss Reformed church, originally built in the 12th century, features a distinctive clock tower overlooking Grindelwald valley."
+  },
+  {
+   "seconds": 94,
+   "name": "Grindelwald Fire Station",
+   "fact": "This modern wooden-clad building serves as the central fire station and emergency response headquarters for the Grindelwald municipality."
+  },
+  {
+   "seconds": 239,
+   "name": "Hellbach Swimming Pool",
+   "fact": "Hellbach is a popular outdoor public swimming pool in Grindelwald offering panoramic views of the surrounding Bernese Alps."
+  },
+  {
+   "seconds": 668,
+   "name": "Hotel Belvedere Grindelwald",
+   "fact": "Opened in 1907, this historic family-run hotel offers panoramic views of the famous Eiger mountain peak."
+  },
+  {
+   "seconds": 720,
+   "name": "Romantik Hotel Regina",
+   "fact": "Built in 1898, this grand Victorian-style hotel is an iconic landmark located in the center of Grindelwald."
+  },
+  {
+   "seconds": 831,
+   "name": "Grindelwald Mountain Guide Monument",
+   "fact": "This bronze statue honors the legendary mountain guides of Grindelwald who pioneered historic ascents in the Bernese Alps."
+  },
+  {
+   "seconds": 915,
+   "name": "Sportzentrum Grindelwald",
+   "fact": "This sports complex features an indoor ice rink, swimming pool, wellness center, and tourist information hub."
+  },
+  {
+   "seconds": 1270,
+   "name": "Hotel Grindelwalderhof",
+   "fact": "A traditional chalet-style hotel situated on Grindelwald's main street, featuring wooden balconies adorned with summer flowers."
+  },
+  {
+   "seconds": 2160,
+   "name": "Grindelwald-First Cable Car Station",
+   "fact": "This valley station operates gondolas taking visitors up to the First summit, a popular area for hiking and adventure activities."
+  },
+  {
+   "seconds": 2914,
+   "name": "Hotel Bodmi",
+   "fact": "Located in the upper part of Grindelwald, this hotel sits next to beginner ski slopes and hiking trails."
+  }
+ ]
+}
