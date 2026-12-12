@@ -1,0 +1,34 @@
+{
+ "landmarks": [
+  {
+   "seconds": 360,
+   "name": "Nagoya Castle",
+   "fact": "Built in 1612 by Tokugawa Ieyasu, Nagoya Castle is famous for the golden shachihoko statues atop its keep."
+  },
+  {
+   "seconds": 560,
+   "name": "Aichi Prefectural Gymnasium",
+   "fact": "Located within the Nagoya Castle grounds, this venue hosts the annual July Grand Sumo Tournament and major sporting events."
+  },
+  {
+   "seconds": 695,
+   "name": "Nagoya Castle Main Gate",
+   "fact": "Known as Seimon, this main entrance provides access to the historical inner grounds and restored Honmaru Goten Palace."
+  },
+  {
+   "seconds": 765,
+   "name": "Kinshachi Yokocho",
+   "fact": "A vibrant food and shopping street next to Nagoya Castle offering traditional local Nagoya cuisine and souvenirs."
+  },
+  {
+   "seconds": 1150,
+   "name": "Aichi Prefectural Government Main Building",
+   "fact": "Completed in 1938, this historic landmark features Imperial Crown style architecture blending Western structure with traditional Japanese roofing."
+  },
+  {
+   "seconds": 1870,
+   "name": "Chubu Electric Power MIRAI TOWER",
+   "fact": "Completed in 1954 as Japan's first TV tower, this 180-meter landmark in Hisaya-odori Park features observation decks with panoramic views."
+  }
+ ]
+}
