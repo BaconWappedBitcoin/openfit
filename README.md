@@ -10,6 +10,14 @@ and no subscription, no account and no ads.
 >
 > 💬 **Community:** questions, workouts and ideas on [r/OpenFitHome](https://www.reddit.com/r/OpenFitHome).
 
+## What's new in 0.6.1
+
+- **Safer Stop on NordicTrack and ProForm consoles.** A Stop (or a speed or incline change) that the
+  console blocked for security is now re-sent after unlocking, and reported as failed if it still
+  doesn't go through; before, it could be reported as done with the belt still running. Answers from
+  the console are matched more strictly, so a late answer can never confirm a later command. Warm-up,
+  cool-down and resume now count as the belt moving. Tested on a NordicTrack T 6.5.
+
 ## What's new in 0.6.0
 
 - **Series.** Numbered sets of video workouts that belong together, done in any order and at your own
