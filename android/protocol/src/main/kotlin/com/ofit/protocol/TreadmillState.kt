@@ -39,6 +39,8 @@ data class TreadmillState(
     val deviceInfo: DeviceInfo? = null,
     val unlockDescription: String? = null,
     val lastError: String? = null,
+    /** Connected over standard FTMS (issue #1) rather than the iFit console protocol. */
+    val isFtms: Boolean = false,
 ) {
     /** The board has gone dormant on its own timer; Start wakes it. */
     val asleep: Boolean

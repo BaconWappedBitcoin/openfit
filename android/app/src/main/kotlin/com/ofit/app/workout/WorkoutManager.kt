@@ -91,6 +91,13 @@ class WorkoutManager(
     @Volatile
     var demoSink: com.ofit.protocol.WorkoutCommandSink? = null
 
+    /**
+     * The FTMS treadmill's sink while one is connected (issue #1): a program then drives it over
+     * standard FTMS instead of the iFit console session.
+     */
+    @Volatile
+    var ftmsSink: com.ofit.protocol.WorkoutCommandSink? = null
+
     private val _preview = MutableStateFlow(false)
 
     /**
@@ -110,7 +117,7 @@ class WorkoutManager(
     private val switchingSink = object : WorkoutCommandSink {
 
         override suspend fun startWorkout(speedKph: Double, inclinePercent: Double): Boolean {
-            val sink = if (previewMode) previewSink else (demoSink ?: machineSink)
+            val sink = if (previewMode) previewSink else (demoSink ?: ftmsSink ?: machineSink)
             activeSink = sink
             return sink.startWorkout(speedKph, inclinePercent)
         }
