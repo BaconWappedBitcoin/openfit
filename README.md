@@ -10,6 +10,21 @@ and no subscription, no account and no ads.
 >
 > 💬 **Community:** questions, workouts and ideas on [r/OpenFitHome](https://www.reddit.com/r/OpenFitHome).
 
+## What's new in 0.7.0
+
+- **Standard FTMS treadmills (experimental).** Treadmills that speak the Bluetooth Fitness Machine
+  Service, such as many Domyos, Kingsmith, Sole and Horizon models, can now be found, connected and
+  driven, with the same safety limits as NordicTrack. OpenFit follows the treadmill's own STOP, pause
+  and safety key, and takes control again at each start. Built with a Domyos Run 500 owner
+  ([ionflarelabs/openfit#1](https://github.com/ionflarelabs/openfit/issues/1)); not yet tested on hardware.
+- **Smart bikes and trainers (experimental).** Connect an FTMS bike or trainer under Devices, and rides
+  use it instead of the simulated bike: power, cadence and speed come from the bike, and the workout's
+  target power is set in ERG mode.
+- **More NordicTrack and ProForm consoles.** OpenFit now talks to the address the console gives, so
+  incline trainers such as the X22i can be reached. A console OpenFit hasn't been tested on says so.
+- **A supported-machines table** under [Works with](#works-with): what is tested, what should work,
+  and what isn't supported yet.
+
 ## What's new in 0.6.1
 
 - **Safer Stop on NordicTrack and ProForm consoles.** A Stop (or a speed or incline change) that the
