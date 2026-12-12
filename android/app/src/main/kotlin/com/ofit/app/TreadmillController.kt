@@ -585,7 +585,7 @@ class TreadmillController(context: Context) {
     /** Whether the belt is moving (or the console says a workout is running). */
     fun beltMoving(state: TreadmillState = holder.state.value): Boolean =
         (state.displayedSpeedKph ?: 0.0) > 0.3 ||
-            state.workoutMode == com.ofit.protocol.WorkoutMode.RUNNING
+            state.workoutMode?.beltActive == true
 
     /** The runner chose to stop the belt left running. */
     fun stopLeftRunning() {
@@ -838,8 +838,7 @@ class TreadmillController(context: Context) {
             return
         }
         val busy = workouts.snapshot.value.isActive || session.gate.ownsRun ||
-            state.workoutMode == com.ofit.protocol.WorkoutMode.RUNNING ||
-            state.workoutMode == com.ofit.protocol.WorkoutMode.PAUSE
+            state.workoutMode?.beltActive == true
         if (busy) {
             idleSinceMillis = null
             return

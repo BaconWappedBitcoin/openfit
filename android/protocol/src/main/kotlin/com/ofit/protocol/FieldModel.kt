@@ -94,6 +94,15 @@ enum class WorkoutMode(val code: Int) {
     PAUSE_OVERRIDE(20),
     ;
 
+    /**
+     * Whether the console is in a workout, with the belt moving or able to move. Not only RUNNING
+     * and PAUSE: consoles also run the belt in WARM_UP, COOL_DOWN and RESUME (iFit's own start
+     * goes IDLE, WARM_UP, then the workout, at 1 mph; seen in Stride's notes and qdomyos-zwift).
+     */
+    val beltActive: Boolean
+        get() = this == RUNNING || this == PAUSE || this == WARM_UP || this == COOL_DOWN ||
+            this == RESUME || this == PAUSE_OVERRIDE
+
     companion object {
         private val BY_CODE = entries.associateBy { it.code }
 

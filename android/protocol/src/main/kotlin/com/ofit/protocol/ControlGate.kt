@@ -55,7 +55,7 @@ class ControlGate(
 
     /** Feed the console's reported mode from each poll. */
     fun observe(mode: WorkoutMode?, nowMillis: Long): Observation {
-        val belt = mode == WorkoutMode.RUNNING || mode == WorkoutMode.PAUSE
+        val belt = mode?.beltActive == true
         if (ownsRun) {
             if (!belt && mode != null && nowMillis - startedAtMillis > startGraceMillis) {
                 ownsRun = false

@@ -493,7 +493,7 @@ class Session(
         // it says it is doing. Only a belt that is still running (or paused) is a failed stop.
         val mode = runCatching { poll().workoutMode }.getOrNull()
         log.event("after refused stop, the console reports $mode")
-        return mode != null && mode != WorkoutMode.RUNNING && mode != WorkoutMode.PAUSE
+        return mode != null && !mode.beltActive && mode != WorkoutMode.UNKNOWN
     }
 
     /**
@@ -504,7 +504,7 @@ class Session(
     suspend fun releaseControl(): Boolean {
         gate.onAppStop()
         val state = holder.state.value
-        if (state.workoutMode == WorkoutMode.RUNNING || state.workoutMode == WorkoutMode.PAUSE) return false
+        if (state.workoutMode?.beltActive == true) return false
         if (state.readiness != MachineReadiness.ARMED) return true
         val released = runCatching { writeField(FieldId.REQUIRE_START_REQUESTED, FieldValue.Flag(false)) }.getOrDefault(false)
         log.event("release control: ${if (released) "accepted" else "refused"}")
@@ -518,13 +518,21 @@ class Session(
     suspend fun writeField(field: FieldId, value: FieldValue): Boolean =
         sendWrite(FieldCodec.encodeWriteSection(listOf(field to value)))
 
-    /** Send a write section and report whether the machine accepted it. */
-    private suspend fun sendWrite(writeSection: ByteArray): Boolean {
+    /**
+     * Send a write section and report whether the machine accepted it.
+     *
+     * A security block means the write was NOT applied: the console is re-unlocked and the same
+     * write sent once more, and only that second answer counts. Reporting success straight after
+     * the re-unlock (as before) could call a Stop done with the belt still running (found comparing
+     * with iFit's own behaviour in Stride's notes, 2026-12-11).
+     */
+    private suspend fun sendWrite(writeSection: ByteArray, afterUnlock: Boolean = false): Boolean {
         // A ReadWriteData command always carries both sections; a write-only one ends with an
         // empty read section (`00`). Without it the console does not answer and drops the link
         // (captured from the vendor application, and seen live, 2026-11-23).
         val content = writeSection + FieldCodec.encodeReadSection(emptyList())
-        val frame = request(CommandId.READ_WRITE_DATA, content)
+        // A write's answer is the status byte alone; a poll's answer carries values too.
+        val frame = request(CommandId.READ_WRITE_DATA, content, expect = { it.content.size == 1 })
         if (!frame.checksumValid) {
             log.event("write response had a bad checksum")
             return false
@@ -533,9 +541,13 @@ class Session(
         if (status == CommandStatus.SECURITY_BLOCK) {
             log.event("machine reported SecurityBlock, re-unlocking")
             holder.update { it.copy(readiness = MachineReadiness.LOCKED) }
+            if (afterUnlock) {
+                log.event("still SecurityBlock after re-unlocking: the write was not applied")
+                return false
+            }
             if (computedUnlock != null || unlockProvider.isAvailable) {
-                enterControlMode()
-                return true
+                if (!enterControlMode()) return false
+                return sendWrite(writeSection, afterUnlock = true)
             }
             return false
         }
@@ -545,7 +557,13 @@ class Session(
     /** Read a set of fields. */
     suspend fun readFields(ids: List<Int>): Map<FieldId, FieldValue> {
         val content = FieldCodec.encodeWriteSection(emptyList()) + FieldCodec.encodeReadSection(ids)
-        val frame = request(CommandId.READ_WRITE_DATA, content)
+        // The answer is the status byte and exactly the values asked for; anything else is not ours.
+        val sizes = ids.map { FieldId.of(it)?.size }
+        val expected = if (sizes.all { it != null }) 1 + sizes.sumOf { it!! } else null
+        val frame = request(
+            CommandId.READ_WRITE_DATA, content,
+            expect = { f -> if (expected != null) f.content.size == expected else f.content.size > 1 },
+        )
         if (!frame.checksumValid) return emptyMap()
 
         // The response carries the status byte first, then the values in ascending field order.
@@ -576,18 +594,28 @@ class Session(
         content: ByteArray,
         timeoutMillis: Long = 5000,
         device: Int = EquipmentId.TREADMILL,
+        /** What this request's answer looks like; a reply of the same command but another shape is not it. */
+        expect: ((CommandFrame) -> Boolean)? = null,
     ): CommandFrame =
         // One request at a time, held until it is answered: the machine answers in order, and a
         // poll sent while the handshake waits would otherwise take over the pending slot.
         requestMutex.withLock {
+            // The last request timed out: its answer may still come, and nothing in the bytes tells a
+            // late answer from a current one. Give it a moment to arrive (it is dropped then) before
+            // asking anything else, so it cannot be taken for this request's answer.
+            if (lateReplyExpected) {
+                withTimeoutOrNull(LATE_REPLY_WAIT_MILLIS) { while (lateReplyExpected) kotlinx.coroutines.delay(25) }
+                lateReplyExpected = false
+            }
             val deferred = CompletableDeferred<CommandFrame>()
-            pending = PendingRequest(command, deferred)
+            pending = PendingRequest(command, deferred, expect)
             val frame = Command.encode(device, command, content)
             log.outbound(frame, command)
             transport.write(frame)
             withTimeoutOrNull(timeoutMillis) { deferred.await() }
                 ?: run {
                     pending = null
+                    lateReplyExpected = true
                     throw SessionTimeout("the machine did not answer command ${CommandId.nameOf(command)}")
                 }
         }
@@ -597,7 +625,19 @@ class Session(
         val frame = runCatching { Command.decode(bytes) }.getOrNull() ?: return
 
         val waiting = pending
-        if (waiting != null && frame.command == waiting.command) {
+        if (waiting == null) {
+            // Nobody is waiting: a late answer to a request that timed out. Drop it.
+            if (lateReplyExpected) {
+                lateReplyExpected = false
+                log.event("late answer to a timed-out request dropped (${CommandId.nameOf(frame.command)})")
+            }
+            return
+        }
+        if (frame.command == waiting.command && waiting.expect?.invoke(frame) == false) {
+            log.event("answer of the wrong shape ignored (${CommandId.nameOf(frame.command)}, ${frame.content.size} bytes)")
+            return
+        }
+        if (frame.command == waiting.command) {
             // Clear the slot BEFORE waking the waiter. Completing it resumes the request at once,
             // which lets the next request take the slot; clearing afterwards erased that next
             // request, so its reply matched nothing and it timed out (seen live, 2026-11-23,
@@ -611,7 +651,12 @@ class Session(
     private class PendingRequest(
         val command: Int,
         val deferred: CompletableDeferred<CommandFrame>,
+        val expect: ((CommandFrame) -> Boolean)? = null,
     )
+
+    /** A request timed out and its answer may still arrive (see [request]). */
+    @Volatile
+    private var lateReplyExpected = false
 
     /** Query helpers used during discovery. */
     private suspend fun queryUInt32(command: Int, from: Int, until: Int): Long? =
@@ -671,3 +716,6 @@ object CommandStatus {
 
 /** Raised when the machine does not answer in time. */
 class SessionTimeout(message: String) : Exception(message)
+
+/** How long, after a timed-out request, to wait for its late answer before asking anything else. */
+private const val LATE_REPLY_WAIT_MILLIS = 1_500L
