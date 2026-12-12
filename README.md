@@ -10,7 +10,7 @@ and no subscription, no account and no ads.
 >
 > 💬 **Community:** questions, workouts and ideas on [r/OpenFitHome](https://www.reddit.com/r/OpenFitHome).
 
-## What's new
+## What's new in 0.6.0
 
 - **Series.** Numbered sets of video workouts that belong together, done in any order and at your own
   pace, with no weeks to keep to. Six come built in, each with a hand-checked walking, running or hiking
