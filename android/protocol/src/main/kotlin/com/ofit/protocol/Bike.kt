@@ -19,6 +19,12 @@ data class BikeReading(
     val resistanceLevel: Int? = null,
 )
 
+/** Something that rides: the made-up [SimulatedBike], or a real one ([LiveBike]). */
+interface Bike {
+    /** Move on by [dtSeconds] with the rider's [input], and return the reading. */
+    fun step(dtSeconds: Double, input: SimulatedBike.Input): BikeReading
+}
+
 /**
  * A made-up bike (cyclist support, 2026-11-26): nobody on this project owns one yet, so the whole
  * cyclist experience (the screens, the coach, the numbers) is built and tried against this, and a
@@ -29,7 +35,7 @@ data class BikeReading(
 class SimulatedBike(
     private val massKg: Double = 80.0,
     private val random: Random = Random(1),
-) {
+) : Bike {
     /** What the simulated rider is doing. */
     data class Input(
         val targetWatts: Int,
@@ -45,7 +51,7 @@ class SimulatedBike(
     private var distance = 0.0
 
     /** Move the bike on by [dtSeconds] and return its reading. */
-    fun step(dtSeconds: Double, input: Input): BikeReading {
+    override fun step(dtSeconds: Double, input: Input): BikeReading {
         val dt = dtSeconds.coerceIn(0.0, 1.0)
         val wantPower = if (input.pedalling) input.targetWatts.coerceAtLeast(0).toDouble() else 0.0
         val wantCadence = if (input.pedalling) input.targetCadenceRpm.coerceIn(0, 200).toDouble() else 0.0

@@ -125,7 +125,13 @@ class Session(
         // the user's own I_TL console (2026-11-23). The console answers reads only after it.
         val replies = mutableMapOf<Int, ByteArray>()
         for (step in Handshake.STEPS) {
-            val frame = request(step.command, step.content, device = step.device)
+            // Steps meant for the console go to the address it gave in its first answer.
+            val device = if (step.device == EquipmentId.TREADMILL) consoleAddress else step.device
+            val frame = request(step.command, step.content, device = device)
+            if (step.command == CommandId.DEVICE_INFO) {
+                consoleAddress = consoleAddressFrom(frame)
+                log.event("console address 0x%02x".format(consoleAddress))
+            }
             // The whole frame, for the unlock computation.
             replies[step.command] = Command.encode(frame.device, frame.command, frame.content)
         }
@@ -172,6 +178,23 @@ class Session(
      */
     @Volatile var computedUnlock: ByteArray? = null
         private set
+
+    /**
+     * The console's own bus address, from the device-info answer: 0x04 on the NordicTrack T 6.5
+     * (I_TL), 0x05 on incline trainers such as the X22i (Clancey/stride's notes), where a fixed
+     * 0x04 would talk to a device that is not there. Everything after the handshake goes here.
+     */
+    @Volatile var consoleAddress: Int = EquipmentId.TREADMILL
+        private set
+
+    /**
+     * Said after a refused unlock on a console that is not the tested kind: OpenFit was built on a
+     * NordicTrack T 6.5 (address 0x04); other families (incline trainers at 0x05, consoles at 0x07
+     * whose unlock nobody has worked out yet, per qdomyos-zwift's notes) may need more work.
+     */
+    private fun untestedConsoleNote(): String =
+        if (consoleAddress == EquipmentId.TREADMILL) "" else
+            " This console (address 0x%02x) has not been tested with OpenFit yet: please report it on GitHub, with the model.".format(consoleAddress)
 
     /** The vendor application's handshake, in its order. */
     object Handshake {
@@ -238,14 +261,14 @@ class Session(
         // Arm, in the vendor application's order: start requested on, then idle mode lockout off.
         val startRequested = writeField(FieldId.REQUIRE_START_REQUESTED, FieldValue.Flag(true))
         if (!startRequested) {
-            holder.update { it.copy(lastError = "The treadmill did not enter remote-control mode.") }
+            holder.update { it.copy(lastError = "The treadmill did not enter remote-control mode." + untestedConsoleNote()) }
             log.event("arming failed at RequireStartRequested")
             return false
         }
 
         val lockout = writeField(FieldId.IDLE_MODE_LOCKOUT, FieldValue.Flag(false))
         if (!lockout) {
-            holder.update { it.copy(lastError = "The treadmill did not accept the unlock.") }
+            holder.update { it.copy(lastError = "The treadmill did not accept the unlock." + untestedConsoleNote()) }
             log.event("arming failed at IdleModeLockout")
             return false
         }
@@ -593,7 +616,7 @@ class Session(
         command: Int,
         content: ByteArray,
         timeoutMillis: Long = 5000,
-        device: Int = EquipmentId.TREADMILL,
+        device: Int = consoleAddress,
         /** What this request's answer looks like; a reply of the same command but another shape is not it. */
         expect: ((CommandFrame) -> Boolean)? = null,
     ): CommandFrame =
@@ -719,3 +742,11 @@ class SessionTimeout(message: String) : Exception(message)
 
 /** How long, after a timed-out request, to wait for its late answer before asking anything else. */
 private const val LATE_REPLY_WAIT_MILLIS = 1_500L
+
+/**
+ * The console's address from its answer to DEVICE_INFO (asked on the general address): the address
+ * the answer is stamped with. An answer that just echoes the general address, or a reserved one,
+ * keeps the treadmill address, which is what the I_TL uses.
+ */
+fun consoleAddressFrom(deviceInfoAnswer: CommandFrame): Int =
+    deviceInfoAnswer.device.takeIf { it in 0x03..0x0F } ?: EquipmentId.TREADMILL

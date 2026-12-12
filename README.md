@@ -1,6 +1,6 @@
 # OpenFit
 
-**Free, open-source treadmill (and, soon, bike) control for Android tablets.** Run scenic video workouts, series,
+**Free, open-source treadmill and smart-bike control for Android tablets.** Run scenic video workouts, series,
 training plans and your own programs on a compatible treadmill over Bluetooth, with a virtual coach, heart-rate zones
 and no subscription, no account and no ads.
 
@@ -89,8 +89,8 @@ and no subscription, no account and no ads.
 
 OpenFit talks to the treadmill console over Bluetooth Low Energy, runs speed-and-incline workouts
 (including ones made from YouTube scenery videos), and shows a full-screen workout display over the
-video. It was built and tested on a NordicTrack T 6.5 (console `I_TL`); other iFit-compatible consoles
-may need work (see [Adding a treadmill](android/docs/adding-a-treadmill.md)).
+video. It was built and tested on a NordicTrack T 6.5 (console `I_TL`), and also speaks the FTMS standard
+used by most other treadmills and smart bikes; see [Works with](#works-with) for what is tested.
 
 ## What it does
 
@@ -236,15 +236,28 @@ More: [DEVELOPMENT.md](DEVELOPMENT.md) (layout, build, rules), [CONTRIBUTING.md]
 
 ## Works with
 
-| Machine | Console | Status |
-|---------|---------|--------|
-| NordicTrack T 6.5 | `I_TL` | Tested: speed, incline, stop, heart rate |
-| Other iFit-compatible treadmills | various | Untested; may need a console name or unlock tweak. Reports welcome. |
+OpenFit speaks two protocols: the **iFit console** protocol of NordicTrack and ProForm treadmills, and the
+**FTMS** standard (Bluetooth Fitness Machine Service) that most other treadmills, smart bikes and trainers use.
+Only one machine has been tested so far, so most rows below are "should work, please tell us".
+
+| Machine | How OpenFit talks to it | Status |
+|---------|-------------------------|--------|
+| NordicTrack T 6.5 (console `I_TL`) | iFit console | **Tested**: speed, incline, pause, stop, safety key, heart rate |
+| Other NordicTrack and ProForm treadmills whose console answers as a treadmill (address 0x04), e.g. T Series 6.5S and 8 | iFit console, unlock computed from the console's own handshake | **Should work, untested.** The computed unlock matches captures of the T 6.5S and T Series 8 shared by the qdomyos-zwift project. |
+| NordicTrack and ProForm incline trainers (X7i, X9i, X22i, X32i), which answer as address 0x05 | iFit console, at the address the console gives | **Experimental, untested.** |
+| iFit consoles answering as address 0x07 | iFit console | **Probably not yet**: their unlock is different and nobody has worked it out. OpenFit tries, and if the console refuses it says the model is untested and asks for a report. |
+| GlassOS consoles reachable only over USB (e.g. Commercial 1750) | – | **Not supported**: OpenFit uses Bluetooth only. |
+| Treadmills that offer FTMS (many recent models, from brands such as Domyos, Kingsmith, Sole, Horizon and Echelon; check yours lists FTMS or "Zwift compatible") | FTMS | **Experimental, untested on hardware.** Built from the FTMS specification with help from a Domyos Run 500 owner ([ionflarelabs/openfit#1](https://github.com/ionflarelabs/openfit/issues/1)). Follows the treadmill's own STOP, pause and safety key. |
+| Domyos treadmills that advertise FTMS but speak Domyos's own protocol | – | **Not supported yet**; OpenFit recognises them and says so. |
+| Smart bikes and trainers that offer FTMS (for example from Wahoo, Tacx, Elite, Saris and Zwift) | FTMS, target power in ERG mode | **Experimental, untested on hardware.** Connect one under Devices, and rides use it instead of the simulated bike. |
+| Bluetooth heart-rate straps, and watches that share heart rate | Heart Rate Service | Tested with a Fitbit Air; any standard strap should work. |
+
+Anything without a connected machine runs in **No treadmill** mode, and the **Bike simulator** lets you try rides.
 
 ### 🙋 Help test other treadmills
 
-OpenFit has only been tested on one machine so far. **If you have another iFit-compatible treadmill
-(NordicTrack, ProForm and similar), you can help bring it to everyone**, even without writing code:
+OpenFit has only been tested on one machine so far. **If you have any treadmill, smart bike or trainer
+from the table above, you can help bring it to everyone**, even without writing code:
 
 1. Install OpenFit and open **Devices**. Does your console show up, and under what name?
 2. Standing beside the belt with the safety key on, follow the checks in

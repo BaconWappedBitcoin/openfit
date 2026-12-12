@@ -33,8 +33,9 @@ import java.util.UUID
  * FTMS (0x1826) transport for a treadmill (issue #1). Written by cth35 in
  * github.com/cth35/openfit and tested there on a Domyos Run 500.
  *
- * Only Treadmill Data (0x2ACD) is subscribed for telemetry. The Indoor Bike Data stream is not
- * handled here, so a bike will be refused at connect time instead of having its bytes mixed up.
+ * It reaches either a treadmill (Treadmill Data, 0x2ACD) or an indoor bike (Indoor Bike Data,
+ * 0x2AD2) and says which in [machine]; [notifications] carries that machine's data only. A
+ * treadmill's data wins when a device offers both.
  *
  * Commands go through [sendCommand]: one at a time, each one waits for its write confirmation and
  * for the machine's indication on the control point (0x2AD9) before returning.
@@ -73,6 +74,11 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
      * key, a start at the console, or control taken away. Learnt from pyftms (dudanov).
      */
     val machineStatus: Flow<Ftms.MachineStatus> = _machineStatus.asSharedFlow()
+
+    /** Which machine this link reached, known once it has connected. */
+    @Volatile
+    var machine: com.ofit.protocol.MachineKind = com.ofit.protocol.MachineKind.TREADMILL
+        private set
 
     /** The services the device offers, known once it has connected. */
     @Volatile
@@ -367,11 +373,14 @@ class BleFtmsTransport(private val context: Context) : Transport, FtmsControl {
                 ready.completeExceptionally(IllegalStateException("this device does not support FTMS (0x1826)"))
                 return
             }
-            val tm = service.getCharacteristic(UUID.fromString(Ftms.TREADMILL_DATA))
+            val treadmill = service.getCharacteristic(UUID.fromString(Ftms.TREADMILL_DATA))
+            val bike = service.getCharacteristic(UUID.fromString(Ftms.INDOOR_BIKE_DATA))
+            val tm = treadmill ?: bike
+            machine = if (treadmill != null) com.ofit.protocol.MachineKind.TREADMILL else com.ofit.protocol.MachineKind.BIKE
             val cp = service.getCharacteristic(UUID.fromString(Ftms.CONTROL_POINT))
             if (tm == null || cp == null) {
                 ready.completeExceptionally(
-                    IllegalStateException("this FTMS device has no treadmill data or control point"),
+                    IllegalStateException("this FTMS device has no treadmill or bike data, or no control point"),
                 )
                 return
             }

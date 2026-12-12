@@ -387,6 +387,7 @@ fun OfitApp(
                 ftpWatts = heartFtp,
                 weightKg = heartWeight,
                 heartRate = heartRate,
+                liveBike = controller.bike.collectAsState().value,
                 onSaveFtp = { controller.heart.setFtpWatts(it) },
                 land = screen.land,
                 onBack = { onNavigate(if (screen.youtubeId != null) AppScreen.RideVideos else if (screen.land != null) AppScreen.RideTrails else AppScreen.Workouts) },

@@ -55,7 +55,15 @@ class TreadmillController(context: Context) {
     private val transport = BleTransport(appContext)
 
     /** A standard FTMS treadmill's link (issue #1), used instead of [transport] when one is connected. */
-    private val ftmsTransport = com.ofit.transport.BleFtmsTransport(appContext)
+    private var ftmsTransport = com.ofit.transport.BleFtmsTransport(appContext)
+
+    /** A real FTMS bike's link, once one is connected (rides use it instead of the simulated bike). */
+    private var bikeTransport: com.ofit.transport.BleFtmsTransport? = null
+    private var bikeJob: kotlinx.coroutines.Job? = null
+    private val _bike = MutableStateFlow<com.ofit.protocol.LiveBike?>(null)
+
+    /** The connected smart bike or trainer, or null: the ride screen then uses the simulated bike. */
+    val bike: StateFlow<com.ofit.protocol.LiveBike?> = _bike.asStateFlow()
 
     /** Whether the treadmill connected now is an FTMS one. */
     @Volatile
@@ -107,7 +115,8 @@ class TreadmillController(context: Context) {
 
     /** Drives an FTMS treadmill through the same safety limits as the console (issue #1). */
     private val ftmsSink = com.ofit.protocol.FtmsWorkoutSink(
-        control = ftmsTransport,
+        // Always the treadmill's current link (a bike that connected takes the old one away).
+        control = com.ofit.protocol.FtmsControl { payload -> ftmsTransport.send(payload) },
         limits = { _limits.value },
         readiness = { holder.state.value.readiness },
         arm = {
@@ -586,6 +595,10 @@ class TreadmillController(context: Context) {
                             "which OpenFit does not support yet. Please tell us on GitHub (issue #1)."
                         return@onSuccess
                     }
+                    if (ftmsTransport.machine == com.ofit.protocol.MachineKind.BIKE) {
+                        adoptBike(device)
+                        return@onSuccess
+                    }
                     connectedFtms = true
                     workouts.ftmsSink = ftmsSink
                     val speed = ftmsTransport.speedRange.value
@@ -613,6 +626,37 @@ class TreadmillController(context: Context) {
                     TreadmillService.start(appContext)
                 }
         }
+    }
+
+    /**
+     * The FTMS device turned out to be a smart bike or trainer: its link becomes the bike's, and the
+     * treadmill gets a fresh one. Nothing about the treadmill's state changes.
+     */
+    private fun adoptBike(device: Scanner.Device) {
+        val link = ftmsTransport
+        ftmsTransport = com.ofit.transport.BleFtmsTransport(appContext)
+        bikeJob?.cancel()
+        runCatching { bikeTransport?.let { old -> scope.launch { old.disconnect() } } }
+        bikeTransport = link
+        val live = com.ofit.protocol.LiveBike(send = { bytes ->
+            scope.launch {
+                runCatching { link.send(bytes) }.onFailure { android.util.Log.w("ofit-ftms", "bike command failed: ${it.message}") }
+            }
+        })
+        _bike.value = live
+        bikeJob = scope.launch {
+            launch {
+                link.notifications.collect { bytes -> com.ofit.protocol.Ftms.parseBikeData(bytes)?.let(live::onData) }
+            }
+            link.connectionState.collect { state ->
+                if (state == ConnectionState.DISCONNECTED || state == ConnectionState.FAILED) {
+                    if (_bike.value === live) _bike.value = null
+                    _message.value = "${device.name} disconnected."
+                    bikeJob?.cancel()
+                }
+            }
+        }
+        _message.value = "Bike connected: ${device.name}. Rides now use it instead of the simulated bike."
     }
 
     /** Mirror an FTMS treadmill's readings and link into the state, until it disconnects. */

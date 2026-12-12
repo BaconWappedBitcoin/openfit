@@ -78,13 +78,19 @@ import kotlin.random.Random
 fun RideScreen(program: RideProgram, ftpWatts: Int?, weightKg: Double?, onSaveFtp: (Int) -> Unit, onBack: () -> Unit, land: String? = null, youtubeId: String? = null,
     /** The live heart rate from a strap or the console's grips, for the heart-rate tile and the summary; null when none. */
     heartRate: com.ofit.app.heart.ShownHeartRate? = null,
+    /** A real smart bike or trainer when one is connected (FTMS); the simulated bike otherwise. */
+    liveBike: com.ofit.protocol.LiveBike? = null,
 ) {
     val context = LocalContext.current
     val units = LocalUnits.current
     val ftp = ftpWatts ?: 200
     val zones = remember(ftp) { PowerZones(ftp) }
     val mass = (weightKg ?: 75.0) + 9.0
-    val bike = remember(program) { SimulatedBike(mass) }
+    val simulatedBike = remember(program) { SimulatedBike(mass) }
+    val bike: com.ofit.protocol.Bike = liveBike ?: simulatedBike
+    val currentBike by rememberUpdatedState(bike)
+    // A real bike is eased off when the ride screen closes.
+    androidx.compose.runtime.DisposableEffect(liveBike) { onDispose { liveBike?.stop() } }
     val engine = remember(program) { RideEngine(program) }
     val stats = remember(program, ftp) { RideStats(zones) }
     val talk = remember(program, ftp) { CyclingCoachTalk(zones = zones) }
@@ -184,7 +190,7 @@ fun RideScreen(program: RideProgram, ftpWatts: Int?, weightKg: Double?, onSaveFt
             val target = if (step != null && riding) (step.watts(ftp) + livePower + liveResistance * ftp / 24).coerceIn(0, 800) else 0
             val cadence = if (step != null) ((step.cadenceRpm ?: 88) + liveCadence).coerceIn(40, 140) else 0
             val courseGrade = RoadProfile.course(reading?.distanceMeters ?: 0.0, hillAmp, hillPhase)
-            val r = bike.step(0.1, SimulatedBike.Input(target, cadence, ((step?.gradePercent ?: 0.0) + liveGrade + courseGrade).coerceIn(-10.0, 20.0), riding))
+            val r = currentBike.step(0.1, SimulatedBike.Input(target, cadence, ((step?.gradePercent ?: 0.0) + liveGrade + courseGrade).coerceIn(-10.0, 20.0), riding))
             reading = r
             recent.addLast(r); while (recent.size > 30) recent.removeFirst()
             sinceSecond += 100

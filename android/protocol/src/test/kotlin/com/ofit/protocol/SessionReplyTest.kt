@@ -107,4 +107,16 @@ class SessionReplyTest {
         assertEquals(ControlGate.Observation.NONE, own.observe(WorkoutMode.COOL_DOWN, 10_000))
         assertTrue(own.ownsRun)
     }
+
+    @Test
+    fun `the console's address comes from its device-info answer`() {
+        fun frame(hex: String) = Command.decode(hex.split(" ").map { it.toInt(16).toByte() }.toByteArray())
+        // The NordicTrack T 6.5 (I_TL) capture: stamped 0x04, the address OpenFit always used.
+        val itl = frame("04 1d 81 02 51 01 03 00 00 00 00 00 0f db fe fb db fc fb fb 0c e7 1f 38 c0 d3 18 18 b6")
+        assertEquals(0x04, consoleAddressFrom(itl))
+        // An incline trainer such as the X22i stamps 0x05 (Clancey/stride's notes).
+        assertEquals(0x05, consoleAddressFrom(Command.decode(Command.encode(0x05, 0x81, byteArrayOf(0x02)))))
+        // An answer that only echoes the general address keeps the treadmill address.
+        assertEquals(0x04, consoleAddressFrom(Command.decode(Command.encode(0x02, 0x81, byteArrayOf(0x02)))))
+    }
 }
